@@ -15,7 +15,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Compile check all modules
-        run: python -m py_compile *.py
+      - name: Compile check ForensicForge.py
+        run: python -m py_compile ForensicForge.py
+      - name: Run recovery regression tests
+        run: python -m unittest -v test_recovery
+      - name: Check embedded modules
+        run: python ForensicForge.py --mode audit
       - name: Run synthetic .img E2E self-test
-        run: python forensic_integrations_and_tests.py
+        run: python -c "import ForensicForge, forensic_integrations_and_tests as fit; fit.run_synthetic_self_test()"

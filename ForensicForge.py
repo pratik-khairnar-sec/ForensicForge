@@ -338,7 +338,7 @@ def read_at(fd, off, size):
                 break
             chunks.append(b)
             rem -= len(b)
-        os.lseek(fd, (cur // 512) * 512, os.SEEK_SET)
+        os.lseek(fd, cur, os.SEEK_SET)
         return b"".join(chunks)[skip:skip + size]
     except (MemoryError, OSError):
         return b""
@@ -534,7 +534,6 @@ def save_dedup(dest, data, seen_hashes, mtime=None):
     h = hashlib.sha256(data).digest()
     if h in seen_hashes:
         return False
-    seen_hashes.add(h)
     ext = os.path.splitext(dest)[1].lower()
     sub = "Images" if ext in (".jpg", ".png", ".gif", ".webp") else \
           "Documents" if ext in (".pdf", ".docx", ".pptx", ".xlsx") else \
@@ -548,73 +547,24 @@ def save_dedup(dest, data, seen_hashes, mtime=None):
         if mtime is None:
             mtime = meta_ts
     os.makedirs(os.path.dirname(dest), exist_ok=True)
-    with open(dest, "wb") as out:
+    stem, suffix = os.path.splitext(dest)
+    candidate = dest
+    index = 0
+    while True:
+        try:
+            out = open(candidate, "xb")
+            break
+        except FileExistsError:
+            index += 1
+            candidate = f"{stem}_{index}{suffix}"
+    with out:
         out.write(data)
+    seen_hashes.add(h)
     if mtime and mtime > 0:
         try:
-            os.utime(dest, (mtime, mtime))
-        except Exception:
+            os.utime(candidate, (mtime, mtime))
+        except (OSError, ValueError, OverflowError):
             pass
-        if shutil.which("powershell.exe"):
-            try:
-                ps_cmd = (
-                    "Get-Volume | Where-Object DriveLetter | "
-                    "Select-Object DriveLetter,FileSystemLabel,DriveType,Size | ConvertTo-Json"
-                )
-                vout = subprocess.check_output(["powershell.exe", "-NoProfile", "-Command", ps_cmd], text=True, timeout=5)
-                vols = json.loads(vout) if vout.strip() else []
-                if isinstance(vols, dict):
-                    vols = [vols]
-                for v in vols:
-                    dl = v.get("DriveLetter")
-                    if not dl:
-                        continue
-                    sz = int(v.get("Size") or 0)
-                    gb = max(1, int(round(sz / (1024**3))))
-                    lbl_name = (v.get("FileSystemLabel") or "Volume").strip()
-                    dtype = (v.get("DriveType") or "Disk").strip()
-                    drives.append({
-                        "device": f"\\\\.\\{dl}:",
-                        "label": f"{dl}: {lbl_name} ({sz/(1024**3):.1f} GB - {dtype})",
-                        "size_gb": gb,
-                    })
-                d_cmd = "Get-Disk | Select-Object Number,FriendlyName,BusType,Size | ConvertTo-Json"
-                dout = subprocess.check_output(["powershell.exe", "-NoProfile", "-Command", d_cmd], text=True, timeout=5)
-                disks = json.loads(dout) if dout.strip() else []
-                if isinstance(disks, dict):
-                    disks = [disks]
-                for dk in disks:
-                    gb = max(1, int(round((dk.get("Size") or 0) / (1024**3))))
-                    drives.append({
-                        "device": f"\\\\.\\PhysicalDrive{dk['Number']}",
-                        "label": f"PhysicalDrive{dk['Number']}: {dk.get('FriendlyName','Disk')} ({gb} GB, {dk.get('BusType','')})",
-                        "size_gb": gb,
-                    })
-            except Exception:
-                pass
-        if platform.system() == "Darwin":
-            try:
-                out = subprocess.check_output(["diskutil", "list"], text=True, timeout=5)
-                for line in out.splitlines():
-                    if line.startswith("/dev/disk"):
-                        dpath = line.split()[0]
-                        drives.append({"device": dpath, "label": f"{dpath} (macOS Disk)", "size_gb": 120})
-            except Exception:
-                pass
-        elif os.path.isdir("/mnt"):
-            for mname in sorted(os.listdir("/mnt")):
-                mp = f"/mnt/{mname}"
-                if len(mname) == 1 and os.path.ismount(mp):
-                    try:
-                        total, _, free = shutil.disk_usage(mp)
-                        gb = max(1, int(round(total / (1024**3))))
-                        drives.append({
-                            "device": mp,
-                            "label": f"{mp} ({total/(1024**3):.1f} GB total, {free/(1024**3):.1f} GB free - WSL Mount)",
-                            "size_gb": gb,
-                        })
-                    except OSError:
-                        pass
     return True
 
 
