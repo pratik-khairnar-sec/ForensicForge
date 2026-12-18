@@ -1,4 +1,4 @@
-r"""
+rE"""
 Universal Forensic Recovery Suite — Kali Linux & Windows Edition
 Single-File Standalone Edition: ForensicForge.py (Kali Linux & Windows)
 
@@ -203,6 +203,20 @@ def list_all_drives():
                 })
         except Exception:
             pass
+        if os.path.isdir("/mnt"):
+            for mname in sorted(os.listdir("/mnt")):
+                mp = f"/mnt/{mname}"
+                if len(mname) == 1 and os.path.ismount(mp):
+                    try:
+                        total, _, free = shutil.disk_usage(mp)
+                        gb = max(1, int(round(total / (1024**3))))
+                        drives.append({
+                            "device": mp,
+                            "label": f"{mp} ({total/(1024**3):.1f} GB total, {free/(1024**3):.1f} GB free - WSL Mount)",
+                            "size_gb": gb,
+                        })
+                    except OSError:
+                        pass
     else:
         try:
             out = subprocess.check_output(["lsblk", "-b", "-J", "-o", "NAME,SIZE,FSTYPE,TRAN,MODEL"], text=True, timeout=5)
@@ -227,6 +241,20 @@ def list_all_drives():
                     })
         except Exception:
             pass
+        if os.path.isdir("/mnt"):
+            for mname in sorted(os.listdir("/mnt")):
+                mp = f"/mnt/{mname}"
+                if len(mname) == 1 and os.path.ismount(mp):
+                    try:
+                        total, _, free = shutil.disk_usage(mp)
+                        gb = max(1, int(round(total / (1024**3))))
+                        drives.append({
+                            "device": mp,
+                            "label": f"{mp} ({total/(1024**3):.1f} GB total, {free/(1024**3):.1f} GB free - WSL Mount)",
+                            "size_gb": gb,
+                        })
+                    except OSError:
+                        pass
     if fmc:
         drives.extend(fmc.list_mobile_devices())
     return drives
@@ -457,6 +485,20 @@ def save_dedup(dest, data, seen_hashes, mtime=None):
             os.utime(dest, (mtime, mtime))
         except Exception:
             pass
+        if os.path.isdir("/mnt"):
+            for mname in sorted(os.listdir("/mnt")):
+                mp = f"/mnt/{mname}"
+                if len(mname) == 1 and os.path.ismount(mp):
+                    try:
+                        total, _, free = shutil.disk_usage(mp)
+                        gb = max(1, int(round(total / (1024**3))))
+                        drives.append({
+                            "device": mp,
+                            "label": f"{mp} ({total/(1024**3):.1f} GB total, {free/(1024**3):.1f} GB free - WSL Mount)",
+                            "size_gb": gb,
+                        })
+                    except OSError:
+                        pass
     return True
 
 
@@ -1984,36 +2026,92 @@ def print_cli_banner():
 
 
 def run_kali_tui():
-    R, G, Y, C, W, B, RST = "\033[91m", "\033[92m", "\033[93m", "\033[96m", "\033[97m", "\033[1m", "\033[0m"
-    drives = list_all_drives()
-    dev = drives[0]["device"] if drives else ("\\\\.\\F:" if IS_WIN else "/dev/sda")
-    end_gb = drives[0]["size_gb"] if drives else 120
-    out_dir = r"C:\Users\prati\Documents\Recovered_Forensics_Output" if IS_WIN else os.path.expanduser("~/Recovered_Forensics_Output")
+    R, G, Y, C, W, D, B, RST = "\033[91m", "\033[92m", "\033[93m", "\033[96m", "\033[97m", "\033[90m", "\033[1m", "\033[0m"
+    priv = f"{G}ROOT / ADMIN{RST}" if is_admin() else f"{Y}STANDARD USER (use sudo for raw /dev/sdX){RST}"
+    print(f"\n{R}{B}================================================================================{RST}")
+    print(f"{R}{B}  FORENSICFORGE v2.0 APEX  |  KALI & WINDOWS DFIR COMMAND CENTER (12/12){RST}")
+    print(f"{R}{B}================================================================================{RST}")
+    print(f"  {C}OS:{RST} {'Windows' if IS_WIN else 'Kali / Linux'}    {C}Privilege:{RST} {priv}\n")
+
+    def _select_target():
+        drives = list_all_drives()
+        print(f"{C}{B}[ STEP 1 ] DETECTED DRIVES & STORAGE MEDIA{RST}")
+        print(f"{D}--------------------------------------------------------------------------------{RST}")
+        if drives:
+            for idx, d in enumerate(drives, 1):
+                print(f"  {B}[{idx:>2}]{RST} {W}{d['label']}{RST}   {D}({d['device']}){RST}")
+        else:
+            print(f"  {Y}No block devices detected automatically.{RST}")
+        print(f"  {C}[ M]{RST} Mount a disk image (.img / .dd / .raw / custom path)")
+        print(f"{D}--------------------------------------------------------------------------------{RST}\n")
+        while True:
+            try:
+                sel = input(f"{C}Select Target # (or M) [1]: {RST}").strip()
+            except (EOFError, KeyboardInterrupt):
+                return None, None
+            if not sel:
+                sel = "1"
+            if sel.lower() == "m":
+                img = input(f"{C}Enter full path to .img/.dd/.raw or device: {RST}").strip()
+                if img:
+                    img = os.path.expanduser(img)
+                    gb = max(1, int(round(os.path.getsize(img) / (1024**3)))) if os.path.isfile(img) else 120
+                    return img, gb
+            elif sel.isdigit() and 1 <= int(sel) <= len(drives):
+                d = drives[int(sel) - 1]
+                return d["device"], d["size_gb"]
+            print(f"{R}Invalid selection. Enter 1..{len(drives)} or M.{RST}")
+
+    dev, end_gb = _select_target()
+    if not dev:
+        return
+    print(f"{G}[+] Target Selected:{RST} {W}{B}{dev}{RST} ({end_gb} GB)\n")
+
+    default_out = r"C:\Users\prati\Documents\Recovered_Forensics_Output" if IS_WIN else os.path.expanduser("~/Recovered_Forensics_Output")
+    print(f"{C}{B}[ STEP 2 ] OUTPUT VAULT DIRECTORY{RST}")
+    try:
+        p = input(f"{C}Output Vault [{default_out}]: {RST}").strip()
+    except (EOFError, KeyboardInterrupt):
+        return
+    out_dir = os.path.expanduser(p) if p else default_out
+    print(f"{G}[+] Output Vault:{RST} {W}{B}{out_dir}{RST}\n")
     start_gb = 0
     reverse = False
 
+    def _ask_range():
+        nonlocal start_gb, end_gb, reverse
+        print(f"\n{C}{B}[ SCAN RANGE CONFIGURATION ]{RST}")
+        s = input(f"  Start GB [{start_gb}]: ").strip()
+        e = input(f"  End GB   [{end_gb}]: ").strip()
+        rv = input(f"  Reverse Sweep (End -> Start)? (y/N): ").strip().lower()
+        if s.isdigit():
+            start_gb = int(s)
+        if e.isdigit():
+            end_gb = int(e)
+        reverse = rv == "y"
+        print()
+
     while True:
-        print(f"\n{R}{B}========================================================================{RST}")
-        print(f"{R}{B}  FORENSICFORGE v2.0 APEX — KALI TERMINAL COMMAND CENTER (12/12 ENGINES){RST}")
-        print(f"{R}{B}========================================================================{RST}")
-        priv = f"{G}ROOT/ADMIN{RST}" if is_admin() else f"{Y}STANDARD USER (run with sudo for raw /dev/sdX){RST}"
-        print(f"  {C}OS:{RST} {'Windows' if IS_WIN else 'Kali / Linux'}   |   {C}Privilege:{RST} {priv}")
-        print(f"  {C}Target:{RST} {W}{B}{dev}{RST} ({start_gb}->{end_gb} GB, reverse={reverse})")
-        print(f"  {C}Output:{RST} {W}{out_dir}{RST}")
-        print(f"{R}------------------------------------------------------------------------{RST}")
-        print(f"  {B}[1]{RST} One-Click Full Recovery (FS/$MFT + Undelete + Carve + HTML)")
-        print(f"  {B}[2]{RST} Fast Raw Carve (TRIM Zero-Block Skip + SHA-256 Dedup)")
-        print(f"  {B}[3]{RST} Turbo 136-Sig + 74 Red-Team Lead Engine")
-        print(f"  {B}[4]{RST} Inspect Filesystem / NTFS $MFT / $I30 Slack")
-        print(f"  {B}[5]{RST} Probe Drive Noise & Fake Capacity Detector")
-        print(f"  {B}[6]{RST} Memory & IOC / YARA Triage")
-        print(f"  {B}[7]{RST} Verify Recovered Files & Build HTML Report")
-        print(f"  {B}[8]{RST} Acquire Forensic .DD Image + SHA-256")
-        print(f"  {B}[9]{RST} NIST SP 800-88 Secure Wipe / Sanitize")
-        print(f"  {B}[10]{RST} Run 12/12 Engine & Kali Tool Audit")
-        print(f"  {C}[D]{RST} Select Drive / Mount .IMG/.DD   {C}[O]{RST} Change Output   {C}[R]{RST} Range/Reverse   {C}[G]{RST} GUI   {R}[0]{RST} Exit")
+        print(f"\n{R}{B}================================================================================{RST}")
+        print(f"  {C}ACTIVE TARGET:{RST} {W}{B}{dev}{RST} ({start_gb}->{end_gb} GB)   {C}VAULT:{RST} {W}{out_dir}{RST}")
+        print(f"{R}================================================================================{RST}\n")
+        print(f"  {R}{B}RECOVERY & CARVING{RST}")
+        print(f"    {B}[ 1]{RST} One-Click Full Recovery (FS/$MFT + Undelete + Carve + HTML)")
+        print(f"    {B}[ 2]{RST} Fast Raw Carve (TRIM Zero-Block Skip + SHA-256 Dedup)")
+        print(f"    {B}[ 3]{RST} Turbo 136-Signature + 74 Red-Team Lead Engine\n")
+        print(f"  {C}{B}DFIR & INSPECTION{RST}")
+        print(f"    {B}[ 4]{RST} Inspect Filesystem / NTFS $MFT / $I30 Slack")
+        print(f"    {B}[ 5]{RST} Probe Drive Noise & Fake Capacity Detector")
+        print(f"    {B}[ 6]{RST} Memory & IOC / YARA Triage")
+        print(f"    {B}[ 7]{RST} Verify Recovered Files & Build Executive HTML Report\n")
+        print(f"  {Y}{B}IMAGING, SANITIZATION & AUDIT{RST}")
+        print(f"    {B}[ 8]{RST} Acquire Forensic .DD Image + SHA-256")
+        print(f"    {B}[ 9]{RST} NIST SP 800-88 Secure Wipe / Sanitize")
+        print(f"    {B}[10]{RST} Run 12/12 Engine & Kali Tool Audit\n")
+        print(f"  {D}[D] Change Drive   [O] Change Output   [G] Desktop GUI   [0] Exit{RST}\n")
+
         try:
-            ch = input(f"\n{R}forensicforge>{RST} ").strip().lower()
+            ch = input(f"{R}{B}forensicforge>{RST} ").strip().lower()
         except (EOFError, KeyboardInterrupt):
             print("\nExiting ForensicForge.")
             return
@@ -2021,64 +2119,56 @@ def run_kali_tui():
         if ch in ("0", "q", "quit", "exit"):
             return
         elif ch == "d":
-            drives = list_all_drives()
-            for idx, d in enumerate(drives, 1):
-                print(f"  [{idx}] {d['label']}")
-            sel = input("Pick number or type .img/.dd/device path: ").strip()
-            if sel.isdigit() and 1 <= int(sel) <= len(drives):
-                d = drives[int(sel) - 1]
-                dev, end_gb = d["device"], d["size_gb"]
-            elif sel:
-                dev = sel
-                if os.path.isfile(dev):
-                    end_gb = max(1, int(round(os.path.getsize(dev) / (1024**3))))
+            nd, ngb = _select_target()
+            if nd:
+                dev, end_gb, start_gb = nd, ngb, 0
+                print(f"{G}[+] Target updated:{RST} {dev} ({end_gb} GB)\n")
         elif ch == "o":
-            p = input(f"Output directory [{out_dir}]: ").strip()
-            if p:
-                out_dir = os.path.expanduser(p)
-        elif ch == "r":
-            s = input(f"Start GB [{start_gb}]: ").strip()
-            e = input(f"End GB [{end_gb}]: ").strip()
-            rv = input(f"Reverse sweep End->Start? (y/N): ").strip().lower()
-            if s.isdigit():
-                start_gb = int(s)
-            if e.isdigit():
-                end_gb = int(e)
-            reverse = rv == "y"
+            np = input(f"\nNew Output Vault [{out_dir}]: ").strip()
+            if np:
+                out_dir = os.path.expanduser(np)
+                print(f"{G}[+] Output Vault updated:{RST} {out_dir}\n")
         elif ch == "g":
             root = tk.Tk()
             ForensicGUI(root)
             root.mainloop()
         elif ch == "1":
+            _ask_range()
             run_full_scan(dev, out_dir, start_gb, end_gb, reverse, "Cybersecurity", log_fn=print)
         elif ch == "2":
+            _ask_range()
             run_carve(dev, out_dir, start_gb, end_gb, reverse, log_fn=print)
         elif ch == "3" and fts:
+            _ask_range()
             fts.turbo_scan_and_hunt(dev, out_dir, start_gb, end_gb, log_fn=print)
         elif ch == "4":
-            kw = input("Keyword filter [Cybersecurity]: ").strip() or "Cybersecurity"
+            kw = input("\nKeyword filter [Cybersecurity]: ").strip() or "Cybersecurity"
             run_fs_inspect(dev, kw, log_fn=print)
         elif ch == "5":
             run_probe(dev, end_gb, log_fn=print)
         elif ch == "6":
+            _ask_range()
             run_memory_triage(dev, out_dir, start_gb, end_gb, log_fn=print)
         elif ch == "7":
             run_verify(out_dir, log_fn=print)
         elif ch == "8" and feb:
             feb.acquire_forensic_dd_image(dev, out_dir, end_gb, log_fn=print)
         elif ch == "9" and fsz:
-            wmode = input("Wipe method (clear/purge) [purge]: ").strip().lower() or "purge"
+            wmode = input("\nWipe method (clear/purge) [purge]: ").strip().lower() or "purge"
             passes = input("Passes [1]: ").strip()
             tok = input("Type CONFIRM_SANITIZE to proceed: ").strip()
             fsz.sanitize_device_nist800_88(dev, size_gb=end_gb, passes=int(passes) if passes.isdigit() else 1, mode=wmode, confirm_token=tok, log_fn=print)
         elif ch == "10":
+            print()
             tools = ["vol", "vol3", "fls", "photorec", "smartctl", "adb", "john", "hashcat", "winpmem.exe", "pyinstaller"]
             avail = {t: bool(shutil.which(t)) for t in tools}
             mods = {"deep_engines": bool(fde), "live_os": bool(flo), "extra_carvers": bool(fec), "bridges": bool(feb),
                     "evidence": bool(fea), "adv_dfir": bool(fad), "integrations": bool(fit), "container": bool(fce),
                     "mobile": bool(fmc), "turbo": bool(fts), "redteam_leads": bool(frl), "sanitizer": bool(fsz)}
-            print(f"Internal Modules (12/12): {mods}")
-            print(f"External DFIR Tools on PATH: {avail}")
+            print(f"{G}Internal Modules (12/12):{RST} {mods}")
+            print(f"{C}External DFIR Tools on PATH:{RST} {avail}")
+        else:
+            print(f"{Y}Unknown option: {ch}{RST}")
 
 
 def main():
