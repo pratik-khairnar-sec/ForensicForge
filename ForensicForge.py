@@ -124,10 +124,31 @@ except ImportError:
     fsz = None
 
 IS_WIN = platform.system() == "Windows"
-DEFAULT_OUT_DIR = (
-    os.path.join(os.path.expanduser("~"), "Documents", "Recovered Forensics Output")
-    if IS_WIN else os.path.expanduser("~/Recovered Forensics Output")
-)
+
+
+def _get_default_out_dir():
+    if IS_WIN:
+        return os.path.join(os.path.expanduser("~"), "Downloads", "Recovered Forensics Output")
+    if shutil.which("powershell.exe"):
+        try:
+            win_dl = subprocess.check_output(
+                ["powershell.exe", "-NoProfile", "-Command",
+                 "Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Downloads'"],
+                text=True, timeout=4
+            ).strip()
+            if win_dl:
+                wsl_dl = subprocess.check_output(["wslpath", "-u", win_dl], text=True, timeout=4).strip()
+                if os.path.isdir(wsl_dl):
+                    return os.path.join(wsl_dl, "Recovered Forensics Output")
+        except Exception:
+            pass
+    dl = os.path.join(os.path.expanduser("~"), "Downloads")
+    if os.path.isdir(dl):
+        return os.path.join(dl, "Recovered Forensics Output")
+    return os.path.join(os.path.expanduser("~"), "Recovered Forensics Output")
+
+
+DEFAULT_OUT_DIR = _get_default_out_dir()
 O_BIN = getattr(os, "O_BINARY", 0)
 CHUNK = 8 * 1024 * 1024
 SIGS_PROBE = {
