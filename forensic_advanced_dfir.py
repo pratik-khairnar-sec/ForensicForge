@@ -188,4 +188,120 @@ def parse_lnk_and_prefetch_artifacts(root_dir, log_fn=print):
         with open(out_p, "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
         log_fn(f"[EXEC/LNK PARSER] Parsed {len(lines)} LNK/Prefetch artifacts -> {out_p}")
+
+
+def _filetime_to_str(ft):
+    """Converts Windows 64-bit FILETIME (100ns intervals since 1601-01-01) to UTC string."""
+    if ft <= 116444736000000000 or ft > 200000000000000000:
+        return "N/A"
+    unix_ts = (ft - 116444736000000000) / 10000000.0
+    try:
+        return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(unix_ts))
+    except Exception:
+        return "N/A"
+
+
+def parse_ntfs_i30_indx_slack(buf, out_dir, log_fn=print):
+    """Carves active & deleted-slack $FILE_NAME records from NTFS $I30 INDX directory allocation blocks."""
+    out_p = os.path.join(out_dir, "Forensic_NTFS_I30_Slack.txt")
+    found = []
+    seen = set()
+    pos = 0
+    blen = len(buf)
+    while True:
+        idx = buf.find(b"INDX", pos)
+        if idx == -1 or idx + 4096 > blen:
+            break
+        pos = idx + 512
+        usa_off, usa_cnt = struct.unpack_from("<HH", buf, idx + 4)
+        if not (0x20 <= usa_off <= 0x40 and 1 <= usa_cnt <= 32):
+            continue
+        blk = buf[idx:idx + 4096]
+        # Scan both active index entries and unallocated slack space for $FILE_NAME structures
+        cur = 0x40
+        while cur + 0x54 <= 4096:
+            # $FILE_NAME inside INDEX_ENTRY sits at +0x10 from entry start; check namespace & name_len
+            name_len = blk[cur + 0x50]
+            ns = blk[cur + 0x51]
+            if 2 <= name_len <= 128 and ns in (0, 1, 2, 3) and cur + 0x52 + name_len * 2 <= 4096:
+                raw_name = blk[cur + 0x52:cur + 0x52 + name_len * 2]
+                try:
+                    fname = raw_name.decode("utf-16-le")
+                except UnicodeDecodeError:
+                    cur += 8
+                    continue
+                if fname and all(32 <= ord(c) < 0xD800 and c not in '<>:"/\\|?*\x00' for c in fname):
+                    mtime_ft, = struct.unpack_from("<Q", blk, cur + 0x20)
+                    real_sz, = struct.unpack_from("<Q", blk, cur + 0x40)
+                    if real_sz < (1 << 45):
+                        mtime_str = _filetime_to_str(mtime_ft)
+                        key = (fname, real_sz, mtime_str)
+                        if key not in seen:
+                            seen.add(key)
+                            found.append(f"name={fname} | size={real_sz} | mtime_utc={mtime_str} | indx_off={idx}")
+                        cur += max(8, ((0x52 + name_len * 2 + 7) // 8) * 8)
+                        continue
+            cur += 8
+    if found:
+        os.makedirs(out_dir, exist_ok=True)
+        with open(out_p, "a", encoding="utf-8") as f:
+            f.write("\n".join(found) + "\n")
+        log_fn(f"[NTFS $I30 SLACK] Carved {len(found)} directory index entries -> {out_p}")
+    return len(found)
+
+
+def parse_evtx_security_events(root_dir, log_fn=print):
+    """Extracts high-signal Security/System Event IDs (4624, 4625, 4688, 7045, 1102) from .evtx logs."""
+    target_events = {
+        4624: "Successful Logon",
+        4625: "Failed Logon",
+        4688: "Process Creation",
+        7045: "New Service Installed",
+        1102: "Audit Log Cleared",
+    }
+    out_p = os.path.join(root_dir, "Forensic_EVTX_Security_Events.txt")
+    u16_str_re = re.compile(rb"(?:[A-Za-z0-9_\\.:/@ -]\x00){4,96}")
+    hits = []
+    for dp, _, fns in os.walk(root_dir):
+        for fn in fns:
+            p = os.path.join(dp, fn)
+            try:
+                with open(p, "rb") as f:
+                    head = f.read(8)
+                    if head != b"ElfFile\x00" and not fn.lower().endswith(".evtx"):
+                        continue
+                    f.seek(0)
+                    data = f.read(16 * 1024 * 1024)
+            except Exception:
+                continue
+            for eid, desc in target_events.items():
+                eid_le = struct.pack("<H", eid)
+                eid_ascii = str(eid).encode("ascii")
+                eid_u16 = str(eid).encode("utf-16-le")
+                matched_offsets = []
+                for pat in (eid_u16, b">" + eid_ascii + b"<"):
+                    pos = data.find(pat)
+                    if pos != -1:
+                        matched_offsets.append(pos)
+                # Also check binary BinXml uint16 EventID within ElfChnk records
+                if not matched_offsets and b"ElfChnk\x00" in data:
+                    pos = 0
+                    while len(matched_offsets) < 5:
+                        idx = data.find(b"\x2a\x2a\x00\x00", pos)
+                        if idx == -1 or idx + 512 > len(data):
+                            break
+                        rec_win = data[idx:idx + 512]
+                        if eid_le in rec_win and (b"S\x00e\x00c\x00u\x00r\x00i\x00t\x00y\x00" in rec_win or b"S\x00e\x00r\x00v\x00i\x00c\x00e\x00" in rec_win):
+                            matched_offsets.append(idx)
+                        pos = idx + 32
+                for off in matched_offsets[:5]:
+                    win = data[max(0, off - 256):off + 512]
+                    ctx = [m.decode("utf-16-le", errors="ignore").strip() for m in u16_str_re.findall(win)]
+                    ctx = [c for c in dict.fromkeys(ctx) if len(c) >= 4][:8]
+                    hits.append(f"[{fn}] EventID={eid} ({desc}) | context={ctx}")
+    if hits:
+        with open(out_p, "w", encoding="utf-8") as f:
+            f.write("\n".join(hits) + "\n")
+        log_fn(f"[EVTX EXTRACTOR] Extracted {len(hits)} Security/System events -> {out_p}")
+    return len(hits)
     return len(lines)

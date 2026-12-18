@@ -151,6 +151,29 @@ def run_synthetic_self_test():
         assert os.path.isfile(os.path.join(out_dir, "Forensic_MACB_SuperTimeline.csv"))
         assert os.path.isfile(os.path.join(out_dir, "Forensic_Executive_Report.html"))
 
+        # Verify NTFS $I30 INDX slack carver & EVTX Security Event extractor
+        import struct
+        indx_blk = bytearray(4096)
+        indx_blk[0:4] = b"INDX"
+        struct.pack_into("<HH", indx_blk, 4, 0x28, 9)
+        fname_u16 = "deleted_secret.pdf".encode("utf-16-le")
+        entry_off = 0x100
+        struct.pack_into("<Q", indx_blk, entry_off + 0x20, 133500000000000000)
+        struct.pack_into("<Q", indx_blk, entry_off + 0x40, 65536)
+        indx_blk[entry_off + 0x50] = len("deleted_secret.pdf")
+        indx_blk[entry_off + 0x51] = 1
+        indx_blk[entry_off + 0x52:entry_off + 0x52 + len(fname_u16)] = fname_u16
+        assert fad.parse_ntfs_i30_indx_slack(bytes(indx_blk), out_dir, log_fn=lambda m: None) >= 1
+        assert os.path.isfile(os.path.join(out_dir, "Forensic_NTFS_I30_Slack.txt"))
+
+        evtx_path = os.path.join(out_dir, "Security_Test.evtx")
+        with open(evtx_path, "wb") as ef:
+            ef.write(b"ElfFile\x00" + b"\x00" * 56 + b"ElfChnk\x00")
+            ef.write("4624".encode("utf-16-le") + "AdminUser".encode("utf-16-le"))
+            ef.write("4688".encode("utf-16-le") + "powershell.exe".encode("utf-16-le"))
+        assert fad.parse_evtx_security_events(out_dir, log_fn=lambda m: None) >= 2
+        assert os.path.isfile(os.path.join(out_dir, "Forensic_EVTX_Security_Events.txt"))
+
         carved = []
         for dp, _, fns in os.walk(out_dir):
             if "_Corrupt_Or_Partial" not in dp:

@@ -1003,6 +1003,8 @@ def run_carve(device, out_dir, start_gb, end_gb, reverse=False, log_fn=print, pr
                     if exfat_csz > 0:
                         counts["tar"] += fce.carve_orphan_exfat_dir_entries(buf, base_off, out_dir, fd, read_at, exfat_heap, exfat_csz, seen_off, log_fn)
                     fce.carve_orphan_ntfs_records(buf, log_fn)
+                if fad and b"INDX" in buf:
+                    fad.parse_ntfs_i30_indx_slack(buf, out_dir, log_fn)
 
                 offset += len(data)
                 overlap = data[-1024:] if len(data) >= 1024 else data
@@ -1146,6 +1148,7 @@ def run_full_scan(device, out_dir, start_gb, end_gb, reverse=False, keyword="Cyb
             if opts.get("ioc", True):
                 fad.collect_persistence_and_secrets(out_dir, log_fn)
                 fad.analyze_pcap_and_crypto(out_dir, log_fn)
+                fad.parse_evtx_security_events(out_dir, log_fn)
         if opts.get("ioc", True) and flo:
             flo.scan_recovered_yara_style(out_dir, log_fn)
             flo.collect_live_system_triage(out_dir, log_fn)
