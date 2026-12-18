@@ -2125,7 +2125,8 @@ def print_cli_banner():
 def _wsl_bridge_if_needed(dev, mode_name, out_dir, start_gb=0, end_gb=120, reverse=False, keyword="", wipe_method="", wipe_passes=1, confirm_wipe="", batch_ops=""):
     if not IS_WIN and (dev.startswith("\\\\.\\") or (len(dev) == 2 and dev[1] == ":")) and shutil.which("powershell.exe"):
         norm_dev = dev if dev.startswith("\\\\.\\") else f"\\\\.\\{dev}"
-        os.makedirs(out_dir, exist_ok=True)
+        if ":" not in out_dir:
+            os.makedirs(out_dir, exist_ok=True)
         win_script = subprocess.check_output(["wslpath", "-w", os.path.abspath(__file__)], text=True).strip()
         win_out = out_dir if ":" in out_dir else subprocess.check_output(["wslpath", "-w", out_dir], text=True).strip()
         cmd = ["python.exe", win_script, "--device", norm_dev, "--mode", mode_name, "--out", win_out,
@@ -2438,7 +2439,8 @@ def main():
         print_cli_banner()
     if args.mode not in ("drives", "audit", "web", "verify", "organize") and _wsl_bridge_if_needed(
         args.device, args.mode, args.out, args.start_gb, args.end_gb, args.reverse,
-        keyword=args.keyword, wipe_method=args.wipe_method, wipe_passes=args.wipe_passes, confirm_wipe=args.confirm_wipe
+        keyword=args.keyword, wipe_method=args.wipe_method, wipe_passes=args.wipe_passes, confirm_wipe=args.confirm_wipe,
+        batch_ops=args.batch_ops,
     ):
         return
     if args.mode == "drives":
