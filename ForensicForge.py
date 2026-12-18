@@ -7,7 +7,7 @@ Supports:
   - Kali Linux Block Devices (/dev/sdX, /dev/nvmeXnY, /dev/mmcblkX) + lsblk + sudo
   - Forensic Disk Images (.dd, .img, .raw)
   - Reverse (End -> Start) & Forward (Start -> End) Raw Secto to z sab drives dikhana chiye ye and output directory bhi save ke iye fuchna chiye 
-  r Scanning
+  me ko cor Scanning
   - Physical Wrap-Around / Duplicate / 20-Signature Probe
   - Filesystem Inspector (NTFS $MFT + TRIM, exFAT, FAT32, ext4 superblock check)
   - SHA-256 Deduplicated Carver + Live Type Counters + Integrity Verifier
@@ -2156,15 +2156,23 @@ class ForensicGUI:
 
 
 def print_cli_banner():
-    print(r"""
-    ______                          _      ______                    
-   / ____/___  ________  ____  _____(_)____/ ____/___  _________ ____ 
-  / /_  / __ \/ ___/ _ \/ __ \/ ___/ / ___/ /_  / __ \/ ___/ __ `/ _ \
- / __/ / /_/ / /  /  __/ / / (__  ) / /__/ __/ / /_/ / /  / /_/ /  __/
-/_/    \____/_/   \___/_/ /_/____/_/\___/_/    \____/_/   \__, /\___/ 
-                                                         /____/       
-  ForensicForge v2.0.0 — APEX Red Team DFIR & Raw Recovery Suite
-  Author: @pratikkhairnarsec | 136 Signatures + 74 Leads | Windows & Kali
+    R = "\033[38;5;196m"
+    O = "\033[38;5;208m"
+    Y = "\033[38;5;220m"
+    C = "\033[38;5;51m"
+    G = "\033[38;5;46m"
+    W = "\033[97m"
+    B = "\033[1m"
+    RST = "\033[0m"
+    print(f"""
+{R}{B}    ______                          _      {C}______                    {RST}
+{R}{B}   / ____/___  ________  ____  _____(_)____{C}/ ____/___  _________ ____ {RST}
+{O}{B}  / /_  / __ \\/ ___/ _ \\/ __ \\/ ___/ / ___/{C}/ /_  / __ \\/ ___/ __ `/ _ \\{RST}
+{Y}{B} / __/ / /_/ / /  /  __/ / / (__  ) / /___{C}/ __/ / /_/ / /  / /_/ /  __/{RST}
+{Y}{B}/_/    \\____/_/   \\___/_/ /_/____/_/\\___/{C}/_/    \\____/_/   \\__, /\\___/ {RST}
+{C}{B}                                                         /____/       {RST}
+  {W}{B}ForensicForge v2.0.0{RST} {R}—{RST} {G}{B}APEX Red Team DFIR & Raw Recovery Suite{RST}
+  {C}Author:{RST} {Y}@pratikkhairnarsec{RST} | {G}136 Signatures + 74 Leads{RST} | {W}Windows & Kali{RST}
 """)
 
 
