@@ -25,6 +25,7 @@ def collect_live_system_triage(out_dir, log_fn=print):
                              "Get-Disk | Select Number,FriendlyName,BusType,SerialNumber,Size | Format-Table -AutoSize"]
          if IS_WIN else ["lsblk", "-o", "NAME,SIZE,FSTYPE,TRAN,SERIAL,MOUNTPOINT"]),
         ("SHADOW_COPIES", ["vssadmin", "list", "shadows"] if IS_WIN else ["df", "-h"]),
+        ("USB_HISTORY", ["reg", "query", r"HKLM\SYSTEM\CurrentControlSet\Enum\USBSTOR"] if IS_WIN else ["lsusb"]),
     ]
 
     for title, cmd in cmds:

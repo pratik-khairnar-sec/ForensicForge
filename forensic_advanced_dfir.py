@@ -161,3 +161,31 @@ def build_macb_super_timeline(root_dir, log_fn=print):
         w.writerow(["Modified", "Created_Meta", "Accessed", "Bytes", "RelativePath"])
         w.writerows(rows)
     log_fn(f"[SUPER-TIMELINE] Built MACB CSV ({len(rows)} entries) -> {csv_p}")
+
+
+def parse_lnk_and_prefetch_artifacts(root_dir, log_fn=print):
+    """Extracts target paths & executed binary names from carved .lnk and .pf (Prefetch) files."""
+    out_p = os.path.join(root_dir, "Forensic_Execution_And_LNK_Artifacts.txt")
+    path_re = re.compile(rb"[A-Za-z]:\\[^\x00\r\n]{4,120}")
+    exe_re = re.compile(rb"[A-Za-z0-9_.-]{2,48}\.(?:exe|EXE|dll|ps1|bat)")
+    lines = []
+    for dp, _, fns in os.walk(root_dir):
+        for fn in fns:
+            low = fn.lower()
+            if not low.endswith((".lnk", ".pf")):
+                continue
+            p = os.path.join(dp, fn)
+            try:
+                with open(p, "rb") as f:
+                    data = f.read(512 * 1024)
+                paths = {m.decode("utf-8", errors="ignore") for m in path_re.findall(data)}
+                exes = {m.decode("utf-8", errors="ignore") for m in exe_re.findall(data)}
+                if paths or exes:
+                    lines.append(f"[{fn}] paths={sorted(paths)[:5]} | bins={sorted(exes)[:8]}")
+            except Exception:
+                continue
+    if lines:
+        with open(out_p, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+        log_fn(f"[EXEC/LNK PARSER] Parsed {len(lines)} LNK/Prefetch artifacts -> {out_p}")
+    return len(lines)

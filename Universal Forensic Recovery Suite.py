@@ -1142,6 +1142,7 @@ def run_full_scan(device, out_dir, start_gb, end_gb, reverse=False, keyword="Cyb
         if fad:
             if opts.get("browser", True):
                 fad.parse_whatsapp_and_browser_extras(out_dir, log_fn)
+                fad.parse_lnk_and_prefetch_artifacts(out_dir, log_fn)
             if opts.get("ioc", True):
                 fad.collect_persistence_and_secrets(out_dir, log_fn)
                 fad.analyze_pcap_and_crypto(out_dir, log_fn)
@@ -1759,7 +1760,7 @@ def main():
 
     ap = argparse.ArgumentParser(description="ForensicForge — Universal Forensic Recovery Suite")
     ap.add_argument("--device", default=r"\\.\F:")
-    ap.add_argument("--mode", choices=["drives", "full", "scan-all", "probe", "fs", "carve", "verify", "mem", "web", "organize", "image", "turbo"], required=True)
+    ap.add_argument("--mode", choices=["drives", "full", "scan-all", "probe", "fs", "carve", "verify", "mem", "web", "organize", "image", "turbo", "audit"], required=True)
     ap.add_argument("--port", type=int, default=8787)
     ap.add_argument("--out", default=r"C:\Users\prati\Documents\Recovered_Forensics_Output")
     ap.add_argument("--start-gb", type=int, default=0)
@@ -1804,7 +1805,15 @@ def main():
     elif args.mode == "image" and feb:
         feb.acquire_forensic_dd_image(args.device, args.out, args.end_gb)
     elif args.mode == "turbo" and fts:
-        fts.turbo_scan_and_hunt(args.device, args.out, args.start_gb, args.end_gb)
+        fts.turbo_scan_and_hunt(args.device, args.out, args.start_gb, args.end_gb, log_fn=_log)
+    elif args.mode == "audit":
+        tools = ["vol", "vol3", "fls", "photorec", "smartctl", "adb", "john", "hashcat", "winpmem.exe", "pyinstaller"]
+        avail = {t: bool(shutil.which(t)) for t in tools}
+        mods = {"deep_engines": bool(fde), "live_os": bool(flo), "extra_carvers": bool(fec), "bridges": bool(feb),
+                "evidence": bool(fea), "adv_dfir": bool(fad), "integrations": bool(fit), "container": bool(fce),
+                "mobile": bool(fmc), "turbo": bool(fts), "redteam_leads": bool(frl)}
+        _log(f"Internal Modules (11/11): {mods}")
+        _log(f"External DFIR Tools on PATH: {avail}")
 
 
 if __name__ == "__main__":
