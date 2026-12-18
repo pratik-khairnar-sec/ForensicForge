@@ -662,366 +662,369 @@ def run_carve(device, out_dir, start_gb, end_gb, reverse=False, log_fn=print, pr
     log_fn(f"=== Ultra Carving {device} [{start_gb} -> {end_gb} GB] | {mode_label} ===")
 
     done_gb = 0
-    for blk_gb in gb_blocks:
-        if stop_ev and stop_ev.is_set():
-            log_fn("Scan stopped by user.")
-            break
-        blk_start = max(0, blk_gb * 1024 * 1024 * 1024 - 65536)
-        blk_end = min(end_gb * 1024 * 1024 * 1024, (blk_gb + 2) * 1024 * 1024 * 1024)
-        offset = blk_start
-        overlap = b""
-
-        while offset < blk_end:
+    try:
+        for blk_gb in gb_blocks:
             if stop_ev and stop_ev.is_set():
+                log_fn("Scan stopped by user.")
                 break
-            try:
-                os.lseek(fd, offset, os.SEEK_SET)
-                data = os.read(fd, CHUNK)
-            except OSError as e:
-                log_fn(f"Read error at {offset / (1024**3):.2f} GB ({e}), skipping 1 MB...")
-                offset += 1024 * 1024
-                overlap = b""
-                continue
-            if not data:
-                break
-            buf = overlap + data
-            base_off = offset - len(overlap)
+            blk_start = max(0, blk_gb * 1024 * 1024 * 1024 - 65536)
+            blk_end = min(end_gb * 1024 * 1024 * 1024, (blk_gb + 2) * 1024 * 1024 * 1024)
+            offset = blk_start
+            overlap = b""
 
-            # 1. POSIX ustar
-            pos = 257
-            while True:
-                idx = buf.find(b"ustar", pos)
-                if idx == -1:
+            while offset < blk_end:
+                if stop_ev and stop_ev.is_set():
                     break
-                hs = idx - 257
-                if hs >= 0 and hs + 512 <= len(buf) and valid_tar_checksum(buf[hs:hs + 512]):
-                    hdr = buf[hs:hs + 512]
-                    rel = safe_relpath(hdr[0:100])
-                    if rel and hdr[156:157] in (b"0", b"\x00"):
+                try:
+                    os.lseek(fd, offset, os.SEEK_SET)
+                    data = os.read(fd, CHUNK)
+                except OSError as e:
+                    log_fn(f"Read error at {offset / (1024**3):.2f} GB ({e}), skipping 1 MB...")
+                    offset += 1024 * 1024
+                    overlap = b""
+                    continue
+                if not data:
+                    break
+                buf = overlap + data
+                base_off = offset - len(overlap)
+
+                # 1. POSIX ustar
+                pos = 257
+                while True:
+                    idx = buf.find(b"ustar", pos)
+                    if idx == -1:
+                        break
+                    hs = idx - 257
+                    if hs >= 0 and hs + 512 <= len(buf) and valid_tar_checksum(buf[hs:hs + 512]):
+                        hdr = buf[hs:hs + 512]
+                        rel = safe_relpath(hdr[0:100])
+                        if rel and hdr[156:157] in (b"0", b"\x00"):
+                            try:
+                                sz = int(hdr[124:136].rstrip(b"\x00 "), 8)
+                                tar_mtime = int(hdr[136:148].rstrip(b"\x00 "), 8)
+                            except ValueError:
+                                sz, tar_mtime = 0, None
+                            foff = base_off + hs + 512
+                            if 0 < sz <= 512 * 1024 * 1024 and foff not in seen_off:
+                                seen_off.add(foff)
+                                dest = os.path.join(out_dir, rel)
+                                if not os.path.exists(dest) and save_dedup(dest, read_at(fd, foff, sz), seen_hash, mtime=tar_mtime):
+                                    counts["tar"] += 1
+                    pos = idx + 1
+
+                # 2. EXIF-safe JPEG
+                p = 0
+                while True:
+                    idx = buf.find(b"\xff\xd8\xff", p)
+                    if idx == -1:
+                        break
+                    ao = base_off + idx
+                    if ao % 512 == 0 and ao not in seen_off and idx + 4 <= len(buf) and buf[idx + 3] in (0xE0, 0xE1, 0xE2, 0xDB):
+                        sample = read_at(fd, ao, 8 * 1024 * 1024)
+                        end = parse_real_jpeg_end(sample)
+                        if end and 2048 < end <= 8 * 1024 * 1024 and b"\xff\xda" in sample[:end]:
+                            seen_off.add(ao)
+                            if save_dedup(os.path.join(carve_dir, f"carved_{ao}.jpg"), sample[:end], seen_hash):
+                                counts["jpg"] += 1
+                    p = idx + 3
+
+                # 3. PNG
+                p = 0
+                while True:
+                    idx = buf.find(b"\x89PNG\r\n\x1a\n", p)
+                    if idx == -1:
+                        break
+                    ao = base_off + idx
+                    if ao % 512 == 0 and ao not in seen_off:
+                        sample = read_at(fd, ao, 8 * 1024 * 1024)
+                        end = sample.find(b"IEND\xaeB`\x82", 8)
+                        if end != -1:
+                            seen_off.add(ao)
+                            if save_dedup(os.path.join(carve_dir, f"carved_{ao}.png"), sample[:end + 8], seen_hash):
+                                counts["png"] += 1
+                    p = idx + 8
+
+                # 4. GIF
+                p = 0
+                while True:
+                    idx = buf.find(b"GIF89a", p)
+                    if idx == -1:
+                        idx = buf.find(b"GIF87a", p)
+                    if idx == -1:
+                        break
+                    ao = base_off + idx
+                    if ao % 512 == 0 and ao not in seen_off:
+                        sample = read_at(fd, ao, 8 * 1024 * 1024)
+                        end = sample.find(b"\x00\x3b", 16)
+                        if end != -1:
+                            seen_off.add(ao)
+                            if save_dedup(os.path.join(carve_dir, f"carved_{ao}.gif"), sample[:end + 2], seen_hash):
+                                counts["media"] += 1
+                    p = idx + 6
+
+                # 5. RIFF (WAV/AVI/WEBP)
+                p = 0
+                while True:
+                    idx = buf.find(b"RIFF", p)
+                    if idx == -1:
+                        break
+                    ao = base_off + idx
+                    if ao % 512 == 0 and ao not in seen_off and idx + 12 <= len(buf):
+                        rsz = struct.unpack_from("<I", buf, idx + 4)[0] + 8
+                        tag = buf[idx + 8:idx + 12]
+                        ext = ".wav" if tag == b"WAVE" else ".avi" if tag == b"AVI " else ".webp" if tag == b"WEBP" else None
+                        if ext and 64 < rsz <= 128 * 1024 * 1024:
+                            seen_off.add(ao)
+                            if save_dedup(os.path.join(carve_dir, f"carved_{ao}{ext}"), read_at(fd, ao, rsz), seen_hash):
+                                counts["media"] += 1
+                    p = idx + 4
+
+                # 6. 7z
+                p = 0
+                while True:
+                    idx = buf.find(b"7z\xbc\xaf\x27\x1c", p)
+                    if idx == -1:
+                        break
+                    ao = base_off + idx
+                    if ao % 512 == 0 and ao not in seen_off and idx + 32 <= len(buf):
+                        sz = 32 + struct.unpack_from("<Q", buf, idx + 12)[0] + struct.unpack_from("<Q", buf, idx + 20)[0]
+                        if 64 < sz <= 256 * 1024 * 1024:
+                            seen_off.add(ao)
+                            if save_dedup(os.path.join(carve_dir, f"carved_{ao}.7z"), read_at(fd, ao, sz), seen_hash):
+                                counts["7z"] += 1
+                    p = idx + 6
+
+                # 6b. RAR (Rar! 1a 07)
+                p = 0
+                while True:
+                    idx = buf.find(b"Rar!\x1a\x07", p)
+                    if idx == -1:
+                        break
+                    ao = base_off + idx
+                    if ao % 512 == 0 and ao not in seen_off:
+                        sample = read_at(fd, ao, 32 * 1024 * 1024)
+                        end = sample.find(b"\xc4\x3d\x7b\x00\x40\x07\x00", 16)
+                        sz = (end + 7) if end != -1 else min(len(sample), 4 * 1024 * 1024)
+                        if sz > 64:
+                            seen_off.add(ao)
+                            if save_dedup(os.path.join(carve_dir, f"carved_{ao}.rar"), sample[:sz], seen_hash):
+                                counts["zip"] += 1
+                    p = idx + 6
+
+                # 7. SQLite
+                p = 0
+                while True:
+                    idx = buf.find(b"SQLite format 3\x00", p)
+                    if idx == -1:
+                        break
+                    ao = base_off + idx
+                    if ao % 512 == 0 and ao not in seen_off and idx + 32 <= len(buf):
+                        pg_sz = struct.unpack_from(">H", buf, idx + 16)[0]
+                        if pg_sz == 1:
+                            pg_sz = 65536
+                        sz = pg_sz * struct.unpack_from(">I", buf, idx + 28)[0]
+                        if 4096 <= sz <= 128 * 1024 * 1024:
+                            seen_off.add(ao)
+                            if save_dedup(os.path.join(carve_dir, f"carved_{ao}.sqlite"), read_at(fd, ao, sz), seen_hash):
+                                counts["sqlite"] += 1
+                    p = idx + 16
+
+                # 8. ZIP / Office / APK
+                p = 0
+                while True:
+                    idx = buf.find(b"PK\x03\x04", p)
+                    if idx == -1:
+                        break
+                    ao = base_off + idx
+                    if ao % 512 == 0 and ao not in seen_off:
+                        sample = read_at(fd, ao, 32 * 1024 * 1024)
+                        pe = 30
+                        while True:
+                            eocd = sample.find(b"PK\x05\x06", pe)
+                            if eocd == -1 or eocd + 22 > len(sample):
+                                break
+                            sz = eocd + 22 + struct.unpack_from("<H", sample, eocd + 20)[0]
+                            try:
+                                with zipfile.ZipFile(io.BytesIO(sample[:sz]), "r") as zf:
+                                    if zf.testzip() is None:
+                                        names = set(zf.namelist())
+                                        ext = ".docx" if any(n.startswith("word/") for n in names) else \
+                                              ".pptx" if any(n.startswith("ppt/") for n in names) else \
+                                              ".xlsx" if any(n.startswith("xl/") for n in names) else \
+                                              ".apk" if "AndroidManifest.xml" in names else ".zip"
+                                        seen_off.add(ao)
+                                        if save_dedup(os.path.join(carve_dir, f"carved_{ao}{ext}"), sample[:sz], seen_hash):
+                                            counts["zip"] += 1
+                                        break
+                            except Exception:
+                                pass
+                            pe = eocd + 4
+                    p = idx + 4
+
+                # 9. PDF
+                p = 0
+                while True:
+                    idx = buf.find(b"%PDF-", p)
+                    if idx == -1:
+                        break
+                    ao = base_off + idx
+                    if ao % 512 == 0 and ao not in seen_off:
+                        sample = read_at(fd, ao, 24 * 1024 * 1024)
+                        ns = len(sample)
+                        for sig in (b"%PDF-", b"PK\x03\x04", b"\x00" * 4096):
+                            si = sample.find(sig, 512)
+                            if si != -1 and si < ns:
+                                ns = si
+                        win = sample[:ns]
+                        eof = win.rfind(b"%%EOF")
+                        if eof != -1 and eof > 512:
+                            cand = win[:eof + 5]
+                            if b"/Root" in cand or b"/Type" in cand or b"endobj" in cand:
+                                seen_off.add(ao)
+                                if save_dedup(os.path.join(carve_dir, f"carved_{ao}.pdf"), cand, seen_hash):
+                                    counts["pdf"] += 1
+                    p = idx + 5
+
+                # 10. MP4 / MOV (ISOBMFF box walker)
+                p = 0
+                while True:
+                    idx = buf.find(b"ftyp", p)
+                    if idx == -1:
+                        break
+                    ao = base_off + idx - 4
+                    if ao >= 0 and ao % 512 == 0 and ao not in seen_off:
+                        sample = read_at(fd, ao, 64 * 1024 * 1024)
+                        msz = parse_mp4_size(sample)
+                        if msz:
+                            seen_off.add(ao)
+                            if save_dedup(os.path.join(carve_dir, f"carved_{ao}.mp4"), sample[:msz], seen_hash):
+                                counts["media"] += 1
+                    p = idx + 4
+
+                # 11. GZIP / .tar.gz (zlib-validated exact stream end)
+                p = 0
+                while True:
+                    idx = buf.find(b"\x1f\x8b\x08", p)
+                    if idx == -1:
+                        break
+                    ao = base_off + idx
+                    if ao % 512 == 0 and ao not in seen_off:
+                        sample = read_at(fd, ao, 16 * 1024 * 1024)
                         try:
-                            sz = int(hdr[124:136].rstrip(b"\x00 "), 8)
-                            tar_mtime = int(hdr[136:148].rstrip(b"\x00 "), 8)
-                        except ValueError:
-                            sz, tar_mtime = 0, None
-                        foff = base_off + hs + 512
-                        if 0 < sz <= 512 * 1024 * 1024 and foff not in seen_off:
-                            seen_off.add(foff)
-                            dest = os.path.join(out_dir, rel)
-                            if not os.path.exists(dest) and save_dedup(dest, read_at(fd, foff, sz), seen_hash, mtime=tar_mtime):
-                                counts["tar"] += 1
-                pos = idx + 1
-
-            # 2. EXIF-safe JPEG
-            p = 0
-            while True:
-                idx = buf.find(b"\xff\xd8\xff", p)
-                if idx == -1:
-                    break
-                ao = base_off + idx
-                if ao % 512 == 0 and ao not in seen_off and idx + 4 <= len(buf) and buf[idx + 3] in (0xE0, 0xE1, 0xE2, 0xDB):
-                    sample = read_at(fd, ao, 8 * 1024 * 1024)
-                    end = parse_real_jpeg_end(sample)
-                    if end and 2048 < end <= 8 * 1024 * 1024 and b"\xff\xda" in sample[:end]:
-                        seen_off.add(ao)
-                        if save_dedup(os.path.join(carve_dir, f"carved_{ao}.jpg"), sample[:end], seen_hash):
-                            counts["jpg"] += 1
-                p = idx + 3
-
-            # 3. PNG
-            p = 0
-            while True:
-                idx = buf.find(b"\x89PNG\r\n\x1a\n", p)
-                if idx == -1:
-                    break
-                ao = base_off + idx
-                if ao % 512 == 0 and ao not in seen_off:
-                    sample = read_at(fd, ao, 8 * 1024 * 1024)
-                    end = sample.find(b"IEND\xaeB`\x82", 8)
-                    if end != -1:
-                        seen_off.add(ao)
-                        if save_dedup(os.path.join(carve_dir, f"carved_{ao}.png"), sample[:end + 8], seen_hash):
-                            counts["png"] += 1
-                p = idx + 8
-
-            # 4. GIF
-            p = 0
-            while True:
-                idx = buf.find(b"GIF89a", p)
-                if idx == -1:
-                    idx = buf.find(b"GIF87a", p)
-                if idx == -1:
-                    break
-                ao = base_off + idx
-                if ao % 512 == 0 and ao not in seen_off:
-                    sample = read_at(fd, ao, 8 * 1024 * 1024)
-                    end = sample.find(b"\x00\x3b", 16)
-                    if end != -1:
-                        seen_off.add(ao)
-                        if save_dedup(os.path.join(carve_dir, f"carved_{ao}.gif"), sample[:end + 2], seen_hash):
-                            counts["media"] += 1
-                p = idx + 6
-
-            # 5. RIFF (WAV/AVI/WEBP)
-            p = 0
-            while True:
-                idx = buf.find(b"RIFF", p)
-                if idx == -1:
-                    break
-                ao = base_off + idx
-                if ao % 512 == 0 and ao not in seen_off and idx + 12 <= len(buf):
-                    rsz = struct.unpack_from("<I", buf, idx + 4)[0] + 8
-                    tag = buf[idx + 8:idx + 12]
-                    ext = ".wav" if tag == b"WAVE" else ".avi" if tag == b"AVI " else ".webp" if tag == b"WEBP" else None
-                    if ext and 64 < rsz <= 128 * 1024 * 1024:
-                        seen_off.add(ao)
-                        if save_dedup(os.path.join(carve_dir, f"carved_{ao}{ext}"), read_at(fd, ao, rsz), seen_hash):
-                            counts["media"] += 1
-                p = idx + 4
-
-            # 6. 7z
-            p = 0
-            while True:
-                idx = buf.find(b"7z\xbc\xaf\x27\x1c", p)
-                if idx == -1:
-                    break
-                ao = base_off + idx
-                if ao % 512 == 0 and ao not in seen_off and idx + 32 <= len(buf):
-                    sz = 32 + struct.unpack_from("<Q", buf, idx + 12)[0] + struct.unpack_from("<Q", buf, idx + 20)[0]
-                    if 64 < sz <= 256 * 1024 * 1024:
-                        seen_off.add(ao)
-                        if save_dedup(os.path.join(carve_dir, f"carved_{ao}.7z"), read_at(fd, ao, sz), seen_hash):
-                            counts["7z"] += 1
-                p = idx + 6
-
-            # 6b. RAR (Rar! 1a 07)
-            p = 0
-            while True:
-                idx = buf.find(b"Rar!\x1a\x07", p)
-                if idx == -1:
-                    break
-                ao = base_off + idx
-                if ao % 512 == 0 and ao not in seen_off:
-                    sample = read_at(fd, ao, 32 * 1024 * 1024)
-                    end = sample.find(b"\xc4\x3d\x7b\x00\x40\x07\x00", 16)
-                    sz = (end + 7) if end != -1 else min(len(sample), 4 * 1024 * 1024)
-                    if sz > 64:
-                        seen_off.add(ao)
-                        if save_dedup(os.path.join(carve_dir, f"carved_{ao}.rar"), sample[:sz], seen_hash):
-                            counts["zip"] += 1
-                p = idx + 6
-
-            # 7. SQLite
-            p = 0
-            while True:
-                idx = buf.find(b"SQLite format 3\x00", p)
-                if idx == -1:
-                    break
-                ao = base_off + idx
-                if ao % 512 == 0 and ao not in seen_off and idx + 32 <= len(buf):
-                    pg_sz = struct.unpack_from(">H", buf, idx + 16)[0]
-                    if pg_sz == 1:
-                        pg_sz = 65536
-                    sz = pg_sz * struct.unpack_from(">I", buf, idx + 28)[0]
-                    if 4096 <= sz <= 128 * 1024 * 1024:
-                        seen_off.add(ao)
-                        if save_dedup(os.path.join(carve_dir, f"carved_{ao}.sqlite"), read_at(fd, ao, sz), seen_hash):
-                            counts["sqlite"] += 1
-                p = idx + 16
-
-            # 8. ZIP / Office / APK
-            p = 0
-            while True:
-                idx = buf.find(b"PK\x03\x04", p)
-                if idx == -1:
-                    break
-                ao = base_off + idx
-                if ao % 512 == 0 and ao not in seen_off:
-                    sample = read_at(fd, ao, 32 * 1024 * 1024)
-                    pe = 30
-                    while True:
-                        eocd = sample.find(b"PK\x05\x06", pe)
-                        if eocd == -1 or eocd + 22 > len(sample):
-                            break
-                        sz = eocd + 22 + struct.unpack_from("<H", sample, eocd + 20)[0]
-                        try:
-                            with zipfile.ZipFile(io.BytesIO(sample[:sz]), "r") as zf:
-                                if zf.testzip() is None:
-                                    names = set(zf.namelist())
-                                    ext = ".docx" if any(n.startswith("word/") for n in names) else \
-                                          ".pptx" if any(n.startswith("ppt/") for n in names) else \
-                                          ".xlsx" if any(n.startswith("xl/") for n in names) else \
-                                          ".apk" if "AndroidManifest.xml" in names else ".zip"
+                            d = zlib.decompressobj(16 + zlib.MAX_WBITS)
+                            d.decompress(sample)
+                            if d.eof:
+                                gsz = len(sample) - len(d.unused_data)
+                                if gsz > 32:
                                     seen_off.add(ao)
-                                    if save_dedup(os.path.join(carve_dir, f"carved_{ao}{ext}"), sample[:sz], seen_hash):
-                                        counts["zip"] += 1
-                                    break
+                                    if save_dedup(os.path.join(carve_dir, f"carved_{ao}.gz"), sample[:gsz], seen_hash):
+                                        counts["gz"] += 1
                         except Exception:
                             pass
-                        pe = eocd + 4
-                p = idx + 4
+                    p = idx + 3
 
-            # 9. PDF
-            p = 0
-            while True:
-                idx = buf.find(b"%PDF-", p)
-                if idx == -1:
-                    break
-                ao = base_off + idx
-                if ao % 512 == 0 and ao not in seen_off:
-                    sample = read_at(fd, ao, 24 * 1024 * 1024)
-                    ns = len(sample)
-                    for sig in (b"%PDF-", b"PK\x03\x04", b"\x00" * 4096):
-                        si = sample.find(sig, 512)
-                        if si != -1 and si < ns:
-                            ns = si
-                    win = sample[:ns]
-                    eof = win.rfind(b"%%EOF")
-                    if eof != -1 and eof > 512:
-                        cand = win[:eof + 5]
-                        if b"/Root" in cand or b"/Type" in cand or b"endobj" in cand:
+                # 12. PE / EXE / DLL (COFF section-table exact size)
+                p = 0
+                while True:
+                    idx = buf.find(b"MZ", p)
+                    if idx == -1:
+                        break
+                    ao = base_off + idx
+                    if ao % 512 == 0 and ao not in seen_off:
+                        sample = read_at(fd, ao, 16 * 1024 * 1024)
+                        psz = parse_pe_size(sample)
+                        if psz:
                             seen_off.add(ao)
-                            if save_dedup(os.path.join(carve_dir, f"carved_{ao}.pdf"), cand, seen_hash):
-                                counts["pdf"] += 1
-                p = idx + 5
+                            if save_dedup(os.path.join(carve_dir, f"carved_{ao}.exe"), sample[:psz], seen_hash):
+                                counts["exe"] += 1
+                    p = idx + 2
 
-            # 10. MP4 / MOV (ISOBMFF box walker)
-            p = 0
-            while True:
-                idx = buf.find(b"ftyp", p)
-                if idx == -1:
-                    break
-                ao = base_off + idx - 4
-                if ao >= 0 and ao % 512 == 0 and ao not in seen_off:
-                    sample = read_at(fd, ao, 64 * 1024 * 1024)
-                    msz = parse_mp4_size(sample)
-                    if msz:
+                # 12b. ELF Linux Binaries (section-header exact size)
+                p = 0
+                while True:
+                    idx = buf.find(b"\x7fELF", p)
+                    if idx == -1:
+                        break
+                    ao = base_off + idx
+                    if ao % 512 == 0 and ao not in seen_off:
+                        sample = read_at(fd, ao, 16 * 1024 * 1024)
+                        esz = parse_elf_size(sample)
+                        if esz:
+                            seen_off.add(ao)
+                            if save_dedup(os.path.join(carve_dir, f"carved_{ao}.elf"), sample[:esz], seen_hash):
+                                counts["exe"] += 1
+                    p = idx + 4
+
+                # 12c. Windows EVTX Event Logs (ElfFile\x00)
+                p = 0
+                while True:
+                    idx = buf.find(b"ElfFile\x00", p)
+                    if idx == -1:
+                        break
+                    ao = base_off + idx
+                    if ao % 512 == 0 and ao not in seen_off:
+                        sample = read_at(fd, ao, 20 * 1024 * 1024)
                         seen_off.add(ao)
-                        if save_dedup(os.path.join(carve_dir, f"carved_{ao}.mp4"), sample[:msz], seen_hash):
-                            counts["media"] += 1
-                p = idx + 4
-
-            # 11. GZIP / .tar.gz (zlib-validated exact stream end)
-            p = 0
-            while True:
-                idx = buf.find(b"\x1f\x8b\x08", p)
-                if idx == -1:
-                    break
-                ao = base_off + idx
-                if ao % 512 == 0 and ao not in seen_off:
-                    sample = read_at(fd, ao, 16 * 1024 * 1024)
-                    try:
-                        d = zlib.decompressobj(16 + zlib.MAX_WBITS)
-                        d.decompress(sample)
-                        if d.eof:
-                            gsz = len(sample) - len(d.unused_data)
-                            if gsz > 32:
-                                seen_off.add(ao)
-                                if save_dedup(os.path.join(carve_dir, f"carved_{ao}.gz"), sample[:gsz], seen_hash):
-                                    counts["gz"] += 1
-                    except Exception:
-                        pass
-                p = idx + 3
-
-            # 12. PE / EXE / DLL (COFF section-table exact size)
-            p = 0
-            while True:
-                idx = buf.find(b"MZ", p)
-                if idx == -1:
-                    break
-                ao = base_off + idx
-                if ao % 512 == 0 and ao not in seen_off:
-                    sample = read_at(fd, ao, 16 * 1024 * 1024)
-                    psz = parse_pe_size(sample)
-                    if psz:
-                        seen_off.add(ao)
-                        if save_dedup(os.path.join(carve_dir, f"carved_{ao}.exe"), sample[:psz], seen_hash):
-                            counts["exe"] += 1
-                p = idx + 2
-
-            # 12b. ELF Linux Binaries (section-header exact size)
-            p = 0
-            while True:
-                idx = buf.find(b"\x7fELF", p)
-                if idx == -1:
-                    break
-                ao = base_off + idx
-                if ao % 512 == 0 and ao not in seen_off:
-                    sample = read_at(fd, ao, 16 * 1024 * 1024)
-                    esz = parse_elf_size(sample)
-                    if esz:
-                        seen_off.add(ao)
-                        if save_dedup(os.path.join(carve_dir, f"carved_{ao}.elf"), sample[:esz], seen_hash):
-                            counts["exe"] += 1
-                p = idx + 4
-
-            # 12c. Windows EVTX Event Logs (ElfFile\x00)
-            p = 0
-            while True:
-                idx = buf.find(b"ElfFile\x00", p)
-                if idx == -1:
-                    break
-                ao = base_off + idx
-                if ao % 512 == 0 and ao not in seen_off:
-                    sample = read_at(fd, ao, 20 * 1024 * 1024)
-                    seen_off.add(ao)
-                    if save_dedup(os.path.join(carve_dir, f"carved_{ao}.evtx"), sample[:min(len(sample), 4 * 1024 * 1024)], seen_hash):
-                        counts["txt"] += 1
-                p = idx + 8
-
-            # 13. Plaintext / Code / Keys / CSV / JSON on sector boundaries
-            for sec_i in range(0, len(buf), 512):
-                sec = buf[sec_i:sec_i + 512]
-                ao = base_off + sec_i
-                if ao in seen_off:
-                    continue
-                ext = None
-                if sec.startswith(b"-----BEGIN "):
-                    ext = ".pem"
-                elif sec.startswith((b"#!/", b"import ", b"from ")):
-                    ext = ".py"
-                elif sec.startswith((b"<!DOCTYPE html", b"<html")):
-                    ext = ".html"
-                if ext:
-                    sample = read_at(fd, ao, 1024 * 1024)
-                    end = sample.find(b"\x00")
-                    txt_blk = sample[:end] if end != -1 else sample
-                    if 32 <= len(txt_blk) <= 1024 * 1024:
-                        seen_off.add(ao)
-                        if save_dedup(os.path.join(carve_dir, f"carved_{ao}{ext}"), txt_blk, seen_hash):
+                        if save_dedup(os.path.join(carve_dir, f"carved_{ao}.evtx"), sample[:min(len(sample), 4 * 1024 * 1024)], seen_hash):
                             counts["txt"] += 1
+                    p = idx + 8
 
-            # 14. Extended DFIR Formats (PCAP, BZ2, XZ, REG, LNK, MKV/WebM, EML, JSON, XML)
-            if fec:
-                fec.carve_extra_formats(fd, buf, base_off, carve_dir, read_at, save_dedup, seen_off, seen_hash, counts)
-
-            # 15. Headerless Code/CSV/Markdown/SQL + Orphan exFAT Subdirectory Carver
-            if fce:
+                # 13. Plaintext / Code / Keys / CSV / JSON on sector boundaries
                 for sec_i in range(0, len(buf), 512):
-                    fce.carve_headerless_text_block(buf[sec_i:sec_i + 512], base_off + sec_i, carve_dir, read_at, fd, save_dedup, seen_off, seen_hash, counts)
-                if exfat_csz > 0:
-                    counts["tar"] += fce.carve_orphan_exfat_dir_entries(buf, base_off, out_dir, fd, read_at, exfat_heap, exfat_csz, seen_off, log_fn)
-                fce.carve_orphan_ntfs_records(buf, log_fn)
+                    sec = buf[sec_i:sec_i + 512]
+                    ao = base_off + sec_i
+                    if ao in seen_off:
+                        continue
+                    ext = None
+                    if sec.startswith(b"-----BEGIN "):
+                        ext = ".pem"
+                    elif sec.startswith((b"#!/", b"import ", b"from ")):
+                        ext = ".py"
+                    elif sec.startswith((b"<!DOCTYPE html", b"<html")):
+                        ext = ".html"
+                    if ext:
+                        sample = read_at(fd, ao, 1024 * 1024)
+                        end = sample.find(b"\x00")
+                        txt_blk = sample[:end] if end != -1 else sample
+                        if 32 <= len(txt_blk) <= 1024 * 1024:
+                            seen_off.add(ao)
+                            if save_dedup(os.path.join(carve_dir, f"carved_{ao}{ext}"), txt_blk, seen_hash):
+                                counts["txt"] += 1
 
-            offset += len(data)
-            overlap = data[-1024:] if len(data) >= 1024 else data
-            if collect_ioc:
-                for k, pat in ioc_pats.items():
-                    if len(iocs[k]) < 500:
-                        for m in pat.findall(data):
-                            iocs[k].add(m.decode("utf-8", errors="ignore"))
+                # 14. Extended DFIR Formats (PCAP, BZ2, XZ, REG, LNK, MKV/WebM, EML, JSON, XML)
+                if fec:
+                    fec.carve_extra_formats(fd, buf, base_off, carve_dir, read_at, save_dedup, seen_off, seen_hash, counts)
 
-        done_gb += 2
-        pct = min(100.0, done_gb * 100.0 / total_gb)
-        el = max(0.1, time.time() - t0)
-        mbps = (done_gb * 1024.0) / el
-        rem_s = ((total_gb - done_gb) * 1024.0) / max(0.1, mbps)
-        eta_m = int(rem_s // 60)
-        log_fn(f"Block {blk_gb}->{blk_gb+2} GB ({pct:.1f}%) | {mbps:.1f} MB/s | ETA ~{eta_m}m | counts={counts}")
-        if prog_fn:
-            prog_fn(pct, counts)
-        if len(seen_off) > 50000:
-            seen_off.clear()
-        gc.collect()
+                # 15. Headerless Code/CSV/Markdown/SQL + Orphan exFAT Subdirectory Carver
+                if fce:
+                    for sec_i in range(0, len(buf), 512):
+                        fce.carve_headerless_text_block(buf[sec_i:sec_i + 512], base_off + sec_i, carve_dir, read_at, fd, save_dedup, seen_off, seen_hash, counts)
+                    if exfat_csz > 0:
+                        counts["tar"] += fce.carve_orphan_exfat_dir_entries(buf, base_off, out_dir, fd, read_at, exfat_heap, exfat_csz, seen_off, log_fn)
+                    fce.carve_orphan_ntfs_records(buf, log_fn)
+
+                offset += len(data)
+                overlap = data[-1024:] if len(data) >= 1024 else data
+                if collect_ioc:
+                    for k, pat in ioc_pats.items():
+                        if len(iocs[k]) < 500:
+                            for m in pat.findall(data):
+                                iocs[k].add(m.decode("utf-8", errors="ignore"))
+
+                done_gb += 2
+            pct = min(100.0, done_gb * 100.0 / total_gb)
+            el = max(0.1, time.time() - t0)
+            mbps = (done_gb * 1024.0) / el
+            rem_s = ((total_gb - done_gb) * 1024.0) / max(0.1, mbps)
+            eta_m = int(rem_s // 60)
+            log_fn(f"Block {blk_gb}->{blk_gb+2} GB ({pct:.1f}%) | {mbps:.1f} MB/s | ETA ~{eta_m}m | counts={counts}")
+            if prog_fn:
+                prog_fn(pct, counts)
+            if len(seen_off) > 50000:
+                seen_off.clear()
+            gc.collect()
+    except Exception:
+        log_fn("CARVE ERROR:\n" + traceback.format_exc())
 
     os.close(fd)
     elapsed = time.time() - t0
@@ -1115,7 +1118,10 @@ def run_full_scan(device, out_dir, start_gb, end_gb, reverse=False, keyword="Cyb
     ent_info = {}
     if opts.get("entropy", True):
         log_fn("=== [3/6] Shannon Entropy & Encrypted Volume Scan ===")
-        ent_info = fde.detect_encrypted_containers(device, end_gb, log_fn, stop_ev) if fde else {}
+        try:
+            ent_info = fde.detect_encrypted_containers(device, end_gb, log_fn, stop_ev) if fde else {}
+        except Exception as e:
+            log_fn(f"Entropy scan skipped: {e}")
     if stop_ev and stop_ev.is_set():
         return
 

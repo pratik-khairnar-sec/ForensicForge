@@ -118,20 +118,20 @@ def extract_sqlite_deleted_strings(root_dir, log_fn=print):
 
 def carve_orphan_exfat_dir_entries(buf, base_off, out_dir, fd, read_at_fn, heap_off_bytes, cluster_size, seen_off, log_fn=print):
     """
-    Scans raw disk sectors for ORPHAN exFAT subdirectory entries (0x85/0x05 + 0xC0 + 0xC1)
-    even when the Root Directory is 100% destroyed/overwritten!
+    C-regex accelerated scan for ORPHAN exFAT subdirectory entries (0x85/0x05 + 0xC0 + 0xC1).
     """
     if cluster_size <= 0:
         return 0
     recovered = 0
     orphan_dir = os.path.join(out_dir, "_Orphan_Subdir_Recovered")
     n = len(buf)
-    i = 0
-    while i + 96 <= n:
-        et = buf[i]
-        if et in (0x85, 0x05) and buf[i + 32] in (0xC0, 0x40) and buf[i + 64] in (0xC1, 0x41):
+    for m in re.finditer(rb"[\x85\x05][\x02-\x12]", buf):
+        i = m.start()
+        if i % 32 != 0 or i + 96 > n:
+            continue
+        if buf[i + 32] in (0xC0, 0x40) and buf[i + 64] in (0xC1, 0x41):
             sc = buf[i + 1]
-            if 2 <= sc <= 18 and i + (sc + 1) * 32 <= n:
+            if i + (sc + 1) * 32 <= n:
                 fc = struct.unpack_from("<I", buf, i + 32 + 20)[0]
                 dl = struct.unpack_from("<Q", buf, i + 32 + 24)[0]
                 name_parts = []
@@ -156,9 +156,6 @@ def carve_orphan_exfat_dir_entries(buf, base_off, out_dir, fd, read_at_fn, heap_
                                     out.write(read_at_fn(fd, data_off, dl))
                                 recovered += 1
                                 log_fn(f"[ORPHAN DIR] {fname} ({dl} bytes @ cluster {fc})")
-                i += (sc + 1) * 32
-                continue
-        i += 32
     return recovered
 
 

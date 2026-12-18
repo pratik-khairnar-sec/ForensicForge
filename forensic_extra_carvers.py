@@ -124,8 +124,8 @@ def carve_extra_formats(fd, buf, base_off, carve_dir, read_at_fn, save_dedup_fn,
         ao = base_off + idx
         if ao % 512 == 0 and ao not in seen_off:
             sample = read_at_fn(fd, ao, 64 * 1024 * 1024)
-            if b"matroska" in sample[:128] or b"webm" in sample[:128]:
-                ext = ".webm" if b"webm" in sample[:128] else ".mkv"
+            if b"matroska" in sample[:64] or b"webm" in sample[:64]:
+                ext = ".webm" if b"webm" in sample[:64] else ".mkv"
                 ns = sample.find(b"\x00" * 8192, 4096)
                 sz = ns if ns != -1 else len(sample)
                 seen_off.add(ao)
@@ -133,48 +133,36 @@ def carve_extra_formats(fd, buf, base_off, carve_dir, read_at_fn, save_dedup_fn,
                     counts["media"] += 1
         p = idx + 4
 
-    # 7. Emails (.eml), Validated JSON (.json), SQL (.sql), XML (.xml) on sector boundaries
-    for sec_i in range(0, len(buf), 512):
-        sec = buf[sec_i:sec_i + 512]
-        ao = base_off + sec_i
-        if ao in seen_off:
-            continue
-        if sec.startswith((b"Return-Path:", b"Delivered-To:", b"Received: from ")):
-            sample = read_at_fn(fd, ao, 2 * 1024 * 1024)
-            end = sample.find(b"\x00")
-            blk = sample[:end] if end != -1 else sample
-            if 64 <= len(blk) <= 2 * 1024 * 1024:
-                seen_off.add(ao)
-                if save_dedup_fn(os.path.join(carve_dir, f"carved_{ao}.eml"), blk, seen_hash):
-                    counts["txt"] += 1
-        elif sec.startswith((b'{"', b"[{")):
-            sample = read_at_fn(fd, ao, 2 * 1024 * 1024)
-            end = sample.find(b"\x00")
-            blk = sample[:end] if end != -1 else sample
-            if 16 <= len(blk) <= 2 * 1024 * 1024:
-                try:
-                    json.loads(blk.decode("utf-8"))
+    # 7. Emails (.eml), Validated JSON (.json), SQL (.sql), XML (.xml), RTF (.rtf) via C-regex
+    for sig, ext, max_sz in [
+        (b"Return-Path:", ".eml", 2 * 1024 * 1024),
+        (b"Delivered-To:", ".eml", 2 * 1024 * 1024),
+        (b'{"', ".json", 2 * 1024 * 1024),
+        (b"[{", ".json", 2 * 1024 * 1024),
+        (b"<?xml ", ".xml", 2 * 1024 * 1024),
+        (b"{\\rtf1", ".rtf", 4 * 1024 * 1024),
+    ]:
+        p = 0
+        while True:
+            idx = buf.find(sig, p)
+            if idx == -1:
+                break
+            ao = base_off + idx
+            if ao % 512 == 0 and ao not in seen_off:
+                sample = read_at_fn(fd, ao, max_sz)
+                end = sample.find(b"\x00")
+                blk = sample[:end] if end != -1 else sample
+                if 16 <= len(blk) <= max_sz:
+                    if ext == ".json":
+                        try:
+                            json.loads(blk.decode("utf-8"))
+                        except Exception:
+                            p = idx + len(sig)
+                            continue
                     seen_off.add(ao)
-                    if save_dedup_fn(os.path.join(carve_dir, f"carved_{ao}.json"), blk, seen_hash):
+                    if save_dedup_fn(os.path.join(carve_dir, f"carved_{ao}{ext}"), blk, seen_hash):
                         counts["txt"] += 1
-                except Exception:
-                    pass
-        elif sec.startswith(b"<?xml "):
-            sample = read_at_fn(fd, ao, 2 * 1024 * 1024)
-            end = sample.find(b"\x00")
-            blk = sample[:end] if end != -1 else sample
-            if 32 <= len(blk) <= 2 * 1024 * 1024:
-                seen_off.add(ao)
-                if save_dedup_fn(os.path.join(carve_dir, f"carved_{ao}.xml"), blk, seen_hash):
-                    counts["txt"] += 1
-        elif sec.startswith(b"{\\rtf1"):
-            sample = read_at_fn(fd, ao, 4 * 1024 * 1024)
-            end = sample.find(b"\x00")
-            blk = sample[:end] if end != -1 else sample
-            if 32 <= len(blk) <= 4 * 1024 * 1024:
-                seen_off.add(ao)
-                if save_dedup_fn(os.path.join(carve_dir, f"carved_{ao}.rtf"), blk, seen_hash):
-                    counts["txt"] += 1
+            p = idx + len(sig)
 
     # 8. MP3 (ID3v2), FLAC (fLaC), OGG (OggS), PSD (8BPS), Windows Prefetch (SCCA)
     for sig, ext, max_sz in [

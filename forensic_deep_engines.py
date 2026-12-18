@@ -45,8 +45,8 @@ def detect_encrypted_containers(device, end_gb=120, log_fn=print, stop_ev=None):
         try:
             os.lseek(fd, off, os.SEEK_SET)
             buf = os.read(fd, 1024 * 1024)
-        except OSError:
-            continue
+        except Exception:
+            break
         if not buf:
             break
         if b"LUKS\xba\xbe" in buf:
@@ -100,7 +100,7 @@ def undelete_exfat_entries(device, out_dir, log_fn=print):
             name = re.sub(r'[<>:"/\\|?*]', "_", "".join(parts).strip())
             if name and fc >= 2 and 0 < dl <= 256 * 1024 * 1024:
                 os.lseek(fd, cl_off(fc), os.SEEK_SET)
-                head = os.read(fd, min(512, dl))
+                head = os.read(fd, 512)
                 if any(b != 0 for b in head):
                     dest = os.path.join(undel_dir, name)
                     if not os.path.exists(dest):
@@ -108,11 +108,12 @@ def undelete_exfat_entries(device, out_dir, log_fn=print):
                         rem = dl
                         with open(dest, "wb") as out:
                             while rem > 0:
-                                blk = os.read(fd, min(4 * 1024 * 1024, rem))
+                                to_rd = min(4 * 1024 * 1024, ((rem + 511) // 512) * 512)
+                                blk = os.read(fd, to_rd)
                                 if not blk:
                                     break
-                                out.write(blk)
-                                rem -= len(blk)
+                                out.write(blk[:rem])
+                                rem -= len(blk[:rem])
                         recovered += 1
                         log_fn(f"[exFAT UNDELETE] {name} ({dl} bytes)")
             i += (sc + 1) * 32
