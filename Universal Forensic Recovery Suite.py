@@ -1766,7 +1766,16 @@ def main():
     ap.add_argument("--end-gb", type=int, default=120)
     ap.add_argument("--reverse", action="store_true")
     ap.add_argument("--keyword", default="Cybersecurity")
+    ap.add_argument("--log", default="")
     args = ap.parse_args()
+
+    def _log(m):
+        s = str(m)
+        print(s)
+        if args.log:
+            with open(args.log, "a", encoding="utf-8", errors="replace") as lf:
+                lf.write(s + "\n")
+                lf.flush()
 
     if args.mode != "drives":
         print_cli_banner()
@@ -1774,13 +1783,13 @@ def main():
         for d in list_all_drives():
             print(d["device"], d["label"])
     elif args.mode == "full":
-        run_full_scan(args.device, args.out, args.start_gb, args.end_gb, args.reverse, args.keyword)
+        run_full_scan(args.device, args.out, args.start_gb, args.end_gb, args.reverse, args.keyword, log_fn=_log)
     elif args.mode == "probe":
-        run_probe(args.device, args.end_gb)
+        run_probe(args.device, args.end_gb, log_fn=_log)
     elif args.mode == "fs":
-        run_fs_inspect(args.device, args.keyword)
+        run_fs_inspect(args.device, args.keyword, log_fn=_log)
     elif args.mode == "carve":
-        run_carve(args.device, args.out, args.start_gb, args.end_gb, args.reverse)
+        run_carve(args.device, args.out, args.start_gb, args.end_gb, args.reverse, log_fn=_log)
     elif args.mode == "verify":
         run_verify(args.out)
     elif args.mode == "mem":
