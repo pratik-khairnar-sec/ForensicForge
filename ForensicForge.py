@@ -202,93 +202,17 @@ def list_all_drives():
                     "label": f"PhysicalDrive{d['Number']}: {d.get('FriendlyName','Disk')} ({gb} GB, {d.get('BusType','')})",
                     "size_gb": gb,
                 })
-        except Exception:
-            pass
-        if shutil.which("powershell.exe"):
-            try:
-                ps_cmd = (
-                    "Get-Volume | Where-Object DriveLetter | "
-                    "Select-Object DriveLetter,FileSystemLabel,DriveType,Size | ConvertTo-Json"
-                )
-                vout = subprocess.check_output(["powershell.exe", "-NoProfile", "-Command", ps_cmd], text=True, timeout=5)
-                vols = json.loads(vout) if vout.strip() else []
-                if isinstance(vols, dict):
-                    vols = [vols]
-                for v in vols:
-                    dl = v.get("DriveLetter")
-                    if not dl:
-                        continue
-                    sz = int(v.get("Size") or 0)
-                    gb = max(1, int(round(sz / (1024**3))))
-                    lbl_name = (v.get("FileSystemLabel") or "Volume").strip()
-                    dtype = (v.get("DriveType") or "Disk").strip()
-                    drives.append({
-                        "device": f"\\\\.\\{dl}:",
-                        "label": f"{dl}: {lbl_name} ({sz/(1024**3):.1f} GB - {dtype})",
-                        "size_gb": gb,
-                    })
-                d_cmd = "Get-Disk | Select-Object Number,FriendlyName,BusType,Size | ConvertTo-Json"
-                dout = subprocess.check_output(["powershell.exe", "-NoProfile", "-Command", d_cmd], text=True, timeout=5)
-                disks = json.loads(dout) if dout.strip() else []
-                if isinstance(disks, dict):
-                    disks = [disks]
-                for dk in disks:
-                    gb = max(1, int(round((dk.get("Size") or 0) / (1024**3))))
-                    drives.append({
-                        "device": f"\\\\.\\PhysicalDrive{dk['Number']}",
-                        "label": f"PhysicalDrive{dk['Number']}: {dk.get('FriendlyName','Disk')} ({gb} GB, {dk.get('BusType','')})",
-                        "size_gb": gb,
-                    })
-            except Exception:
-                pass
-        if platform.system() == "Darwin":
-            try:
-                out = subprocess.check_output(["diskutil", "list"], text=True, timeout=5)
-                for line in out.splitlines():
-                    if line.startswith("/dev/disk"):
-                        dpath = line.split()[0]
-                        drives.append({"device": dpath, "label": f"{dpath} (macOS Disk)", "size_gb": 120})
-            except Exception:
-                pass
-        elif os.path.isdir("/mnt"):
-            for mname in sorted(os.listdir("/mnt")):
-                mp = f"/mnt/{mname}"
-                if len(mname) == 1 and os.path.ismount(mp):
-                    try:
-                        total, _, free = shutil.disk_usage(mp)
-                        gb = max(1, int(round(total / (1024**3))))
-                        drives.append({
-                            "device": mp,
-                            "label": f"{mp} ({total/(1024**3):.1f} GB total, {free/(1024**3):.1f} GB free - WSL Mount)",
-                            "size_gb": gb,
-                        })
-                    except OSError:
-                        pass
     else:
-        try:
-            out = subprocess.check_output(["lsblk", "-b", "-J", "-o", "NAME,SIZE,FSTYPE,TRAN,MODEL"], text=True, timeout=5)
-            data = json.loads(out)
-            for dev in data.get("blockdevices", []):
-                sz = int(dev.get("size") or 0)
-                gb = max(1, int(round(sz / (1024**3))))
-                model = (dev.get("model") or dev.get("tran") or "disk").strip()
-                drives.append({
-                    "device": f"/dev/{dev['name']}",
-                    "label": f"/dev/{dev['name']} ({gb} GB - {model})",
-                    "size_gb": gb,
-                })
-                for ch in dev.get("children", []):
-                    csz = int(ch.get("size") or 0)
-                    cgb = max(1, int(round(csz / (1024**3))))
-                    fs = ch.get("fstype") or "raw"
-                    drives.append({
-                        "device": f"/dev/{ch['name']}",
-                        "label": f"/dev/{ch['name']} ({cgb} GB [{fs}])",
-                        "size_gb": cgb,
-                    })
-        except Exception:
-            pass
-        if shutil.which("powershell.exe"):
+        if platform.system() == "Darwin":
+            try:
+                out = subprocess.check_output(["diskutil", "list"], text=True, timeout=5)
+                for line in out.splitlines():
+                    if line.startswith("/dev/disk"):
+                        dpath = line.split()[0]
+                        drives.append({"device": dpath, "label": f"{dpath} (macOS Disk)", "size_gb": 120})
+            except Exception:
+                pass
+        elif shutil.which("powershell.exe"):
             try:
                 ps_cmd = (
                     "Get-Volume | Where-Object DriveLetter | "
@@ -311,8 +235,11 @@ def list_all_drives():
                         "label": f"{dl}: {lbl_name} ({sz/(1024**3):.1f} GB - {dtype})",
                         "size_gb": gb,
                     })
-                d_cmd = "Get-Disk | Select-Object Number,FriendlyName,BusType,Size | ConvertTo-Json"
-                dout = subprocess.check_output(["powershell.exe", "-NoProfile", "-Command", d_cmd], text=True, timeout=5)
+                raw_cmd = (
+                    "Get-Disk | Where-Object { -not (Get-Partition -DiskNumber $_.Number -ErrorAction SilentlyContinue | "
+                    "Where-Object DriveLetter) } | Select-Object Number,FriendlyName,BusType,Size | ConvertTo-Json"
+                )
+                dout = subprocess.check_output(["powershell.exe", "-NoProfile", "-Command", raw_cmd], text=True, timeout=5)
                 disks = json.loads(dout) if dout.strip() else []
                 if isinstance(disks, dict):
                     disks = [disks]
@@ -320,34 +247,35 @@ def list_all_drives():
                     gb = max(1, int(round((dk.get("Size") or 0) / (1024**3))))
                     drives.append({
                         "device": f"\\\\.\\PhysicalDrive{dk['Number']}",
-                        "label": f"PhysicalDrive{dk['Number']}: {dk.get('FriendlyName','Disk')} ({gb} GB, {dk.get('BusType','')})",
+                        "label": f"PhysicalDrive{dk['Number']}: {dk.get('FriendlyName','RAW Disk')} ({gb} GB, {dk.get('BusType','')} - Unformatted)",
                         "size_gb": gb,
                     })
             except Exception:
                 pass
-        if platform.system() == "Darwin":
+        else:
             try:
-                out = subprocess.check_output(["diskutil", "list"], text=True, timeout=5)
-                for line in out.splitlines():
-                    if line.startswith("/dev/disk"):
-                        dpath = line.split()[0]
-                        drives.append({"device": dpath, "label": f"{dpath} (macOS Disk)", "size_gb": 120})
+                out = subprocess.check_output(["lsblk", "-b", "-J", "-o", "NAME,SIZE,FSTYPE,TRAN,MODEL"], text=True, timeout=5)
+                data = json.loads(out)
+                for dev in data.get("blockdevices", []):
+                    sz = int(dev.get("size") or 0)
+                    gb = max(1, int(round(sz / (1024**3))))
+                    model = (dev.get("model") or dev.get("tran") or "disk").strip()
+                    drives.append({
+                        "device": f"/dev/{dev['name']}",
+                        "label": f"/dev/{dev['name']} ({gb} GB - {model})",
+                        "size_gb": gb,
+                    })
+                    for ch in dev.get("children", []):
+                        csz = int(ch.get("size") or 0)
+                        cgb = max(1, int(round(csz / (1024**3))))
+                        fs = ch.get("fstype") or "raw"
+                        drives.append({
+                            "device": f"/dev/{ch['name']}",
+                            "label": f"/dev/{ch['name']} ({cgb} GB [{fs}])",
+                            "size_gb": cgb,
+                        })
             except Exception:
                 pass
-        elif os.path.isdir("/mnt"):
-            for mname in sorted(os.listdir("/mnt")):
-                mp = f"/mnt/{mname}"
-                if len(mname) == 1 and os.path.ismount(mp):
-                    try:
-                        total, _, free = shutil.disk_usage(mp)
-                        gb = max(1, int(round(total / (1024**3))))
-                        drives.append({
-                            "device": mp,
-                            "label": f"{mp} ({total/(1024**3):.1f} GB total, {free/(1024**3):.1f} GB free - WSL Mount)",
-                            "size_gb": gb,
-                        })
-                    except OSError:
-                        pass
     if fmc:
         drives.extend(fmc.list_mobile_devices())
     return drives
