@@ -8,6 +8,7 @@ Supports:
   - Forensic Disk Images (.dd, .img, .raw)
   - Reverse (End -> Start) & Forward (Start -> End) Raw Secto to z sab drives dikhana chiye ye and output directory bhi save ke iye fuchna chiye 
   me ko cor Scanning
+  ther toos se compare and a bhai in depth repo ikh fu cover kar a reeae then tags a bhai sabbbbbbbbb
   - Physical Wrap-Around / Duplicate / 20-Signature Probe
   - Filesystem Inspector (NTFS $MFT + TRIM, exFAT, FAT32, ext4 superblock check)
   - SHA-256 Deduplicated Carver + Live Type Counters + Integrity Verifier
@@ -321,21 +322,26 @@ def list_all_drives():
 
 
 def read_at(fd, off, size):
-    cur = os.lseek(fd, 0, os.SEEK_CUR)
-    aligned = (off // 512) * 512
-    skip = off - aligned
-    os.lseek(fd, aligned, os.SEEK_SET)
-    need = ((size + skip + 511) // 512) * 512
-    chunks = []
-    rem = need
-    while rem > 0:
-        b = os.read(fd, min(CHUNK, rem))
-        if not b:
-            break
-        chunks.append(b)
-        rem -= len(b)
-    os.lseek(fd, (cur // 512) * 512, os.SEEK_SET)
-    return b"".join(chunks)[skip:skip + size]
+    if size <= 0 or size > 128 * 1024 * 1024:
+        return b""
+    try:
+        cur = os.lseek(fd, 0, os.SEEK_CUR)
+        aligned = (off // 512) * 512
+        skip = off - aligned
+        os.lseek(fd, aligned, os.SEEK_SET)
+        need = ((size + skip + 511) // 512) * 512
+        chunks = []
+        rem = need
+        while rem > 0:
+            b = os.read(fd, min(CHUNK, rem))
+            if not b:
+                break
+            chunks.append(b)
+            rem -= len(b)
+        os.lseek(fd, (cur // 512) * 512, os.SEEK_SET)
+        return b"".join(chunks)[skip:skip + size]
+    except (MemoryError, OSError):
+        return b""
 
 
 def parse_real_jpeg_end(buf):
@@ -521,6 +527,8 @@ def _resolve_carved_meta(dest, data):
 
 
 def save_dedup(dest, data, seen_hashes, mtime=None):
+    if not data:
+        return False
     if len(seen_hashes) > 100000:
         seen_hashes.clear()
     h = hashlib.sha256(data).digest()
@@ -1289,12 +1297,14 @@ def run_carve(device, out_dir, start_gb, end_gb, reverse=False, log_fn=print, pr
         rf.write(f"Counts: {counts}\nUnique SHA-256 hashes: {len(seen_hash)}\n\n")
         for k, vals in iocs.items():
             rf.write(f"=== {k} ({len(vals)}) ===\n" + "\n".join(sorted(vals)) + "\n\n")
-    log_fn(f"DONE in {elapsed:.1f}s! Counts={counts} | Report -> {rep}")
+    final_parts = [f"{v} {k.upper()}" for k, v in counts.items() if v > 0]
+    final_str = ", ".join(final_parts) if final_parts else "0 files"
+    log_fn(f"DONE in {elapsed:.1f}s! Recovered: {final_str} (Total: {sum(counts.values())}) | Report -> {rep}")
 
 
 def run_memory_triage(device, out_dir, start_gb, end_gb, log_fn=print, stop_ev=None):
     os.makedirs(out_dir, exist_ok=True)
-    rep_path = os.path.join(out_dir, "Memory_Forensics_IOC_Report.txt")
+    rep_path = os.path.join(out_dir, "Memory Forensics IOC Report.txt")
     fd = os.open(device, os.O_RDONLY | O_BIN)
     start_off = max(0, start_gb * 1024 * 1024 * 1024)
     max_off = end_gb * 1024 * 1024 * 1024
