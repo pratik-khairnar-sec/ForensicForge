@@ -95,7 +95,7 @@ except ImportError:
 
 IS_WIN = platform.system() == "Windows"
 O_BIN = getattr(os, "O_BINARY", 0)
-CHUNK = 4 * 1024 * 1024
+CHUNK = 8 * 1024 * 1024
 SIGS_PROBE = {
     "ustar": b"ustar",
     "gzip": b"\x1f\x8b\x08",
@@ -995,10 +995,11 @@ def run_carve(device, out_dir, start_gb, end_gb, reverse=False, log_fn=print, pr
                 if fec:
                     fec.carve_extra_formats(fd, buf, base_off, carve_dir, read_at, save_dedup, seen_off, seen_hash, counts)
 
-                # 15. Headerless Code/CSV/Markdown/SQL + Orphan exFAT Subdirectory Carver
+                # 15. Headerless Code/CSV/Markdown/SQL + Orphan exFAT Subdirectory Carver (fast-skip binary)
                 if fce:
                     for sec_i in range(0, len(buf), 512):
-                        fce.carve_headerless_text_block(buf[sec_i:sec_i + 512], base_off + sec_i, carve_dir, read_at, fd, save_dedup, seen_off, seen_hash, counts)
+                        if 32 <= buf[sec_i] <= 126:
+                            fce.carve_headerless_text_block(buf[sec_i:sec_i + 512], base_off + sec_i, carve_dir, read_at, fd, save_dedup, seen_off, seen_hash, counts)
                     if exfat_csz > 0:
                         counts["tar"] += fce.carve_orphan_exfat_dir_entries(buf, base_off, out_dir, fd, read_at, exfat_heap, exfat_csz, seen_off, log_fn)
                     fce.carve_orphan_ntfs_records(buf, log_fn)
