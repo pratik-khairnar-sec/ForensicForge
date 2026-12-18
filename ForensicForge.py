@@ -34,8 +34,12 @@ import subprocess
 import sys
 import threading
 import time
-import tkinter as tk
-from tkinter import filedialog, messagebox, scrolledtext, ttk
+try:
+    import tkinter as tk
+    from tkinter import filedialog, messagebox, scrolledtext, ttk
+except ImportError:
+    tk = None
+    filedialog = messagebox = scrolledtext = ttk = None
 import traceback
 import zipfile
 import zlib
