@@ -2122,7 +2122,7 @@ def print_cli_banner():
 """)
 
 
-def _wsl_bridge_if_needed(dev, mode_name, out_dir, start_gb=0, end_gb=120, reverse=False, keyword="", wipe_method="", wipe_passes=1, confirm_wipe=""):
+def _wsl_bridge_if_needed(dev, mode_name, out_dir, start_gb=0, end_gb=120, reverse=False, keyword="", wipe_method="", wipe_passes=1, confirm_wipe="", batch_ops=""):
     if not IS_WIN and (dev.startswith("\\\\.\\") or (len(dev) == 2 and dev[1] == ":")) and shutil.which("powershell.exe"):
         norm_dev = dev if dev.startswith("\\\\.\\") else f"\\\\.\\{dev}"
         os.makedirs(out_dir, exist_ok=True)
@@ -2134,9 +2134,11 @@ def _wsl_bridge_if_needed(dev, mode_name, out_dir, start_gb=0, end_gb=120, rever
             cmd.append("--reverse")
         if keyword:
             cmd.extend(["--keyword", keyword])
-        if wipe_method and mode_name == "sanitize":
+        if batch_ops:
+            cmd.extend(["--batch-ops", batch_ops])
+        if wipe_method and mode_name in ("sanitize", "batch"):
             cmd.extend(["--wipe-method", wipe_method, "--wipe-passes", str(wipe_passes), "--confirm-wipe", confirm_wipe])
-        print(f"  \033[38;5;51m[WSL -> WIN BRIDGE]\033[0m Executing raw I/O on {norm_dev} via Windows host...\n")
+        print(f"  \033[38;5;51m[WSL -> WIN BRIDGE]\033[0m Executing {mode_name} pipeline in single pass on {norm_dev}...\n")
         subprocess.run(cmd)
         return True
     return False
@@ -2158,13 +2160,31 @@ def run_kali_tui():
         return len(re.sub(r"\033\[[0-9;]*m", "", s))
 
     def _box(title, lines, bcol=C):
-        max_ln = max([_vis_len(ln) for ln in lines] + [_vis_len(title) + 4])
-        wbox = max(84, max_ln + 4)
+        import textwrap
+        wrapped = []
+        for ln in lines:
+            if _vis_len(ln) <= 84:
+                wrapped.append(ln)
+            elif "\033[" not in ln:
+                wrapped.extend(textwrap.wrap(ln, width=82) or [""])
+            else:
+                # Split on comma for clean wrapped lists while keeping color
+                parts = ln.split(", ")
+                cur = parts[0]
+                for p in parts[1:]:
+                    if _vis_len(cur + ", " + p) <= 82:
+                        cur += ", " + p
+                    else:
+                        wrapped.append(cur + ",")
+                        cur = "         " + p
+                wrapped.append(cur)
+        max_ln = max([_vis_len(ln) for ln in wrapped] + [_vis_len(title) + 4])
+        wbox = max(84, min(100, max_ln + 4))
         inner = wbox - 2
         t_clean = f" {title} " if title else ""
         pad_top = max(0, inner - _vis_len(t_clean) - 2)
         print(f"{bcol}╔══{t_clean}{'═' * pad_top}╗{RST}")
-        for ln in lines:
+        for ln in wrapped:
             pad = max(0, inner - _vis_len(ln) - 1)
             print(f"{bcol}║{RST} {ln}{' ' * pad}{bcol}║{RST}")
         print(f"{bcol}╚{'═' * inner}╝{RST}")
@@ -2321,31 +2341,40 @@ def run_kali_tui():
             if not selected or not _yn(f"{G}{B}Start Execution Now?{RST}", True):
                 print(f"  {Y}Execution skipped.{RST}")
             else:
-                if do_fs and not _run_op("fs", keyword=kw):
-                    run_fs_inspect(dev, kw, log_fn=print)
-                if do_probe and not _run_op("probe"):
-                    run_probe(dev, end_gb, log_fn=print)
-                if do_undel and not _run_op("undelete"):
-                    print(f"\n  {C}[*] Running Deleted Record Undelete...{RST}")
-                    u_ntfs = run_ntfs_undelete(dev, out_dir, keyword="", log_fn=print)
-                    u_exfat = fde.undelete_exfat_entries(dev, out_dir, print) if fde else 0
-                    u_fat32 = fde.undelete_fat32_entries(dev, out_dir, print) if fde else 0
-                    print(f"Undeleted intact records: NTFS={u_ntfs}, exFAT={u_exfat}, FAT32={u_fat32}")
-                if do_ent and not _run_op("entropy"):
-                    if fde:
+                op_keys = [k for flag, k in [
+                    (do_fs, "fs"), (do_probe, "probe"), (do_undel, "undelete"),
+                    (do_ent, "entropy"), (do_carve, "carve"), (do_turbo, "turbo"),
+                    (do_mem, "mem"), (do_verify, "verify"), (do_dd, "image"), (do_wipe, "sanitize")
+                ] if flag]
+                if not _wsl_bridge_if_needed(
+                    dev, "batch", out_dir, start_gb, end_gb, reverse,
+                    keyword=kw, wipe_method=wmode, wipe_passes=p_int, confirm_wipe=tok,
+                    batch_ops=",".join(op_keys),
+                ):
+                    if do_fs:
+                        run_fs_inspect(dev, kw, log_fn=print)
+                    if do_probe:
+                        run_probe(dev, end_gb, log_fn=print)
+                    if do_undel:
+                        print(f"\n  {C}[*] Running Deleted Record Undelete...{RST}")
+                        u_ntfs = run_ntfs_undelete(dev, out_dir, keyword="", log_fn=print)
+                        u_exfat = fde.undelete_exfat_entries(dev, out_dir, print) if fde else 0
+                        u_fat32 = fde.undelete_fat32_entries(dev, out_dir, print) if fde else 0
+                        print(f"Undeleted intact records: NTFS={u_ntfs}, exFAT={u_exfat}, FAT32={u_fat32}")
+                    if do_ent and fde:
                         fde.detect_encrypted_containers(dev, end_gb, print)
-                if do_carve and not _run_op("carve"):
-                    run_carve(dev, out_dir, start_gb, end_gb, reverse, log_fn=print)
-                if do_turbo and fts and not _run_op("turbo"):
-                    fts.turbo_scan_and_hunt(dev, out_dir, start_gb, end_gb, log_fn=print)
-                if do_mem and not _run_op("mem"):
-                    run_memory_triage(dev, out_dir, start_gb, end_gb, log_fn=print)
-                if do_verify and not _run_op("verify"):
-                    run_verify(out_dir, log_fn=print)
-                if do_dd and feb and not _run_op("image"):
-                    feb.acquire_forensic_dd_image(dev, out_dir, end_gb, log_fn=print)
-                if do_wipe and fsz and not _run_op("sanitize", wipe_method=wmode, wipe_passes=p_int, confirm_wipe=tok):
-                    fsz.sanitize_device_nist800_88(dev, size_gb=end_gb, passes=p_int, mode=wmode, confirm_token=tok, log_fn=print)
+                    if do_carve:
+                        run_carve(dev, out_dir, start_gb, end_gb, reverse, log_fn=print)
+                    if do_turbo and fts:
+                        fts.turbo_scan_and_hunt(dev, out_dir, start_gb, end_gb, log_fn=print)
+                    if do_mem:
+                        run_memory_triage(dev, out_dir, start_gb, end_gb, log_fn=print)
+                    if do_verify:
+                        run_verify(out_dir, log_fn=print)
+                    if do_dd and feb:
+                        feb.acquire_forensic_dd_image(dev, out_dir, end_gb, log_fn=print)
+                    if do_wipe and fsz:
+                        fsz.sanitize_device_nist800_88(dev, size_gb=end_gb, passes=p_int, mode=wmode, confirm_token=tok, log_fn=print)
 
             print()
             if not _yn(f"{C}Run another scan or change target drive?{RST}", False):
@@ -2372,7 +2401,8 @@ def main():
     ap.add_argument("--gui", action="store_true", help="Launch Desktop GUI")
     ap.add_argument("--tui", action="store_true", help="Launch Interactive Kali Terminal UI")
     ap.add_argument("--device", default=r"\\.\F:" if IS_WIN else "/dev/sda")
-    ap.add_argument("--mode", choices=["drives", "full", "scan-all", "probe", "fs", "undelete", "entropy", "carve", "verify", "mem", "web", "organize", "image", "turbo", "sanitize", "audit"], required=False)
+    ap.add_argument("--mode", choices=["drives", "full", "scan-all", "probe", "fs", "undelete", "entropy", "carve", "verify", "mem", "web", "organize", "image", "turbo", "sanitize", "batch", "audit"], required=False)
+    ap.add_argument("--batch-ops", default="")
     ap.add_argument("--port", type=int, default=8787)
     ap.add_argument("--out", default=DEFAULT_OUT_DIR)
     ap.add_argument("--start-gb", type=int, default=0)
@@ -2446,6 +2476,31 @@ def main():
         fts.turbo_scan_and_hunt(args.device, args.out, args.start_gb, args.end_gb, log_fn=_log)
     elif args.mode == "sanitize" and fsz:
         fsz.sanitize_device_nist800_88(args.device, size_gb=args.end_gb, passes=args.wipe_passes, mode=args.wipe_method, confirm_token=args.confirm_wipe, log_fn=_log)
+    elif args.mode == "batch":
+        for op in [x.strip() for x in args.batch_ops.split(",") if x.strip()]:
+            if op == "fs":
+                run_fs_inspect(args.device, args.keyword, log_fn=_log)
+            elif op == "probe":
+                run_probe(args.device, args.end_gb, log_fn=_log)
+            elif op == "undelete":
+                u_ntfs = run_ntfs_undelete(args.device, args.out, keyword="", log_fn=_log)
+                u_exfat = fde.undelete_exfat_entries(args.device, args.out, _log) if fde else 0
+                u_fat32 = fde.undelete_fat32_entries(args.device, args.out, _log) if fde else 0
+                _log(f"Undeleted intact records: NTFS={u_ntfs}, exFAT={u_exfat}, FAT32={u_fat32}")
+            elif op == "entropy" and fde:
+                fde.detect_encrypted_containers(args.device, args.end_gb, _log)
+            elif op == "carve":
+                run_carve(args.device, args.out, args.start_gb, args.end_gb, args.reverse, log_fn=_log)
+            elif op == "turbo" and fts:
+                fts.turbo_scan_and_hunt(args.device, args.out, args.start_gb, args.end_gb, log_fn=_log)
+            elif op == "mem":
+                run_memory_triage(args.device, args.out, args.start_gb, args.end_gb, log_fn=_log)
+            elif op == "verify":
+                run_verify(args.out, log_fn=_log)
+            elif op == "image" and feb:
+                feb.acquire_forensic_dd_image(args.device, args.out, args.end_gb, log_fn=_log)
+            elif op == "sanitize" and fsz:
+                fsz.sanitize_device_nist800_88(args.device, size_gb=args.end_gb, passes=args.wipe_passes, mode=args.wipe_method, confirm_token=args.confirm_wipe, log_fn=_log)
     elif args.mode == "audit":
         tools = ["vol", "vol3", "fls", "photorec", "smartctl", "adb", "john", "hashcat", "winpmem.exe", "pyinstaller"]
         avail = {t: bool(shutil.which(t)) for t in tools}
