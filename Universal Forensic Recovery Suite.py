@@ -1220,32 +1220,38 @@ WEB_HTML = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
-<title>Universal Forensic Recovery Suite</title>
+<title>ForensicForge v1.0 // pratikkhairnarsec APEX Red Team UI</title>
 <style>
-  :root{--bg:#090407;--card:#14080e;--border:#3b111c;--cyan:#ef4444;--green:#dc2626;--red:#991b1b;--amber:#f97316;--text:#fee2e2;--muted:#fca5a5}
-  *{box-sizing:border-box;font-family:'Segoe UI',system-ui,sans-serif}
-  body{margin:0;background:var(--bg);color:var(--text);padding:20px}
+  :root{--bg:#06080d;--bg2:#0b0f17;--card:rgba(16,22,34,.88);--border:rgba(239,68,68,.24);--crimson:#ef4444;--cyan:#00f0ff;--emerald:#10b981;--amber:#f59e0b;--text:#f1f5f9;--muted:#94a3b8}
+  *{box-sizing:border-box;font-family:'Outfit','Segoe UI',system-ui,sans-serif}
+  body{margin:0;background:radial-gradient(circle at top right,rgba(239,68,68,.12),transparent 40%),var(--bg);color:var(--text);padding:22px}
   .top{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:14px;margin-bottom:18px}
-  .brand{font-size:20px;font-weight:700;color:var(--cyan);letter-spacing:.5px}
-  .badge{padding:5px 12px;border-radius:999px;font-size:12px;font-weight:700;background:#1e293b}
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
-  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px}
+  .brand{font-size:21px;font-weight:800;color:var(--crimson);letter-spacing:.8px;text-shadow:0 0 18px rgba(239,68,68,.35)}
+  .sub{font-size:11px;color:var(--cyan);font-family:'JetBrains Mono',Consolas,monospace}
+  .badge{padding:6px 14px;border-radius:999px;font-size:12px;font-weight:700;background:var(--card);border:1px solid var(--border)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+  .card{background:var(--card);backdrop-filter:blur(12px);border:1px solid var(--border);border-radius:14px;padding:18px;box-shadow:0 8px 32px rgba(0,0,0,.5)}
   label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
-  select,input{width:100%;padding:9px 11px;border-radius:8px;border:1px solid var(--border);background:#090407;color:var(--text);margin-bottom:10px}
+  select,input{width:100%;padding:9px 11px;border-radius:8px;border:1px solid rgba(255,255,255,.1);background:var(--bg2);color:var(--text);margin-bottom:10px}
   .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-  button{border:0;border-radius:8px;padding:10px 15px;font-weight:700;cursor:pointer;color:#fff}
-  .b-green{background:#dc2626}.b-blue{background:#991b1b}.b-purple{background:#7f1d1d}.b-pink{background:#b91c1c}.b-orange{background:#c2410c}.b-red{background:#450a0a;border:1px solid #ef4444}
+  button{border:0;border-radius:8px;padding:10px 15px;font-weight:700;cursor:pointer;color:#fff;transition:transform .12s,box-shadow .12s}
+  button:hover{transform:translateY(-1px);box-shadow:0 0 16px rgba(239,68,68,.35)}
+  .b-green{background:linear-gradient(135deg,#dc2626,#991b1b)}.b-blue{background:#182234;border:1px solid rgba(0,240,255,.35);color:var(--cyan)}.b-purple{background:#1e1b4b;border:1px solid rgba(139,92,246,.4)}.b-pink{background:#4c0519;border:1px solid #ef4444}.b-orange{background:#431407;border:1px solid #f59e0b}.b-red{background:#450a0a;border:1px solid #ef4444}
   .stats{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin:14px 0}
-  .stat{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px;text-align:center}
-  .stat b{display:block;font-size:20px;color:var(--cyan)}
-  .bar-wrap{height:14px;background:#1f0a11;border-radius:999px;overflow:hidden;margin:10px 0}
-  .bar{height:100%;width:0%;background:linear-gradient(90deg,#991b1b,#ef4444);transition:width .3s}
-  pre{background:#050204;border:1px solid var(--border);border-radius:10px;padding:14px;height:300px;overflow:auto;color:#fca5a5;font-size:12px;line-height:1.45}
+  .stat{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px;text-align:center}
+  .stat span{font-size:11px;color:var(--muted);letter-spacing:1px}
+  .stat b{display:block;font-size:22px;color:var(--crimson);font-family:'JetBrains Mono',Consolas,monospace}
+  .bar-wrap{height:12px;background:var(--bg2);border-radius:999px;overflow:hidden;margin:12px 0;border:1px solid rgba(255,255,255,.06)}
+  .bar{height:100%;width:0%;background:linear-gradient(90deg,#991b1b,#ef4444,#f59e0b);transition:width .3s}
+  pre{background:#04060a;border:1px solid var(--border);border-radius:10px;padding:14px;height:280px;overflow:auto;color:#fca5a5;font-family:'JetBrains Mono',Consolas,monospace;font-size:12px;line-height:1.45}
 </style>
 </head>
 <body>
   <div class="top">
-    <div class="brand">UNIVERSAL FORENSIC RECOVERY SUITE // KALI &amp; WINDOWS</div>
+    <div>
+      <div class="brand">⚔️ FORENSICFORGE // APEX RED TEAM DFIR SUITE</div>
+      <div class="sub">Author: @pratikkhairnarsec | 136 Signatures + 38 Leads | Windows &amp; Kali Linux</div>
+    </div>
     <div class="badge" id="adminBadge">Checking Admin...</div>
   </div>
   <div class="grid">
@@ -1645,6 +1651,19 @@ class ForensicGUI:
         self.root.after(150, self._poll_queue)
 
 
+def print_cli_banner():
+    print(r"""
+    ______                          _      ______                    
+   / ____/___  ________  ____  _____(_)____/ ____/___  _________ ____ 
+  / /_  / __ \/ ___/ _ \/ __ \/ ___/ / ___/ /_  / __ \/ ___/ __ `/ _ \
+ / __/ / /_/ / /  /  __/ / / (__  ) / /__/ __/ / /_/ / /  / /_/ /  __/
+/_/    \____/_/   \___/_/ /_/____/_/\___/_/    \____/_/   \__, /\___/ 
+                                                         /____/       
+  ForensicForge v1.0.0 — APEX Red Team DFIR & Raw Recovery Suite
+  Author: @pratikkhairnarsec | 136 Signatures + 38 Leads | Windows & Kali
+""")
+
+
 def main():
     if len(sys.argv) == 1:
         root = tk.Tk()
@@ -1652,7 +1671,7 @@ def main():
         root.mainloop()
         return
 
-    ap = argparse.ArgumentParser(description="Universal Forensic Recovery Suite")
+    ap = argparse.ArgumentParser(description="ForensicForge — Universal Forensic Recovery Suite")
     ap.add_argument("--device", default=r"\\.\F:")
     ap.add_argument("--mode", choices=["drives", "full", "scan-all", "probe", "fs", "carve", "verify", "mem", "web", "organize", "image", "turbo"], required=True)
     ap.add_argument("--port", type=int, default=8787)
@@ -1663,6 +1682,8 @@ def main():
     ap.add_argument("--keyword", default="Cybersecurity")
     args = ap.parse_args()
 
+    if args.mode != "drives":
+        print_cli_banner()
     if args.mode == "drives":
         for d in list_all_drives():
             print(d["device"], d["label"])
