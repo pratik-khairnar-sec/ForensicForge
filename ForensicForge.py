@@ -851,13 +851,26 @@ def run_carve(device, out_dir, start_gb, end_gb, reverse=False, log_fn=print, pr
             blk_end = min(end_gb * 1024 * 1024 * 1024, (blk_gb + 2) * 1024 * 1024 * 1024)
             offset = blk_start
             overlap = b""
+            chunk_idx = 0
 
             while offset < blk_end:
                 if stop_ev and stop_ev.is_set():
                     break
+                chunk_idx += 1
+                if chunk_idx % 32 == 0:
+                    gc.collect()
                 try:
                     os.lseek(fd, offset, os.SEEK_SET)
                     data = os.read(fd, CHUNK)
+                except MemoryError:
+                    gc.collect()
+                    try:
+                        os.lseek(fd, offset, os.SEEK_SET)
+                        data = os.read(fd, CHUNK // 4)
+                    except (MemoryError, OSError):
+                        offset += CHUNK
+                        overlap = b""
+                        continue
                 except OSError as e:
                     log_fn(f"Read error at {offset / (1024**3):.2f} GB ({e}), skipping 1 MB...")
                     offset += 1024 * 1024
