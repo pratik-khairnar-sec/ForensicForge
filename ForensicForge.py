@@ -202,6 +202,8 @@ def list_all_drives():
                     "label": f"PhysicalDrive{d['Number']}: {d.get('FriendlyName','Disk')} ({gb} GB, {d.get('BusType','')})",
                     "size_gb": gb,
                 })
+        except Exception:
+            pass
     else:
         if platform.system() == "Darwin":
             try:
