@@ -856,6 +856,8 @@ def run_carve(device, out_dir, start_gb, end_gb, reverse=False, log_fn=print, pr
     log_fn(f"=== Ultra Carving {device} [{start_gb} -> {end_gb} GB] | {mode_label} ===")
 
     done_gb = 0
+    total_bytes = total_gb * 1024 * 1024 * 1024
+    last_ui_t = t0
     try:
         for blk_gb in gb_blocks:
             if stop_ev and stop_ev.is_set():
@@ -1209,6 +1211,26 @@ def run_carve(device, out_dir, start_gb, end_gb, reverse=False, log_fn=print, pr
 
                 offset += len(data)
                 overlap = data[-1024:] if len(data) >= 1024 else data
+                now_t = time.time()
+                if now_t - last_ui_t >= 0.5:
+                    last_ui_t = now_t
+                    done_bytes = min(total_bytes, (done_gb * 1024 * 1024 * 1024) + max(0, offset - blk_start))
+                    pct_live = min(100.0, done_bytes * 100.0 / max(1, total_bytes))
+                    el_live = max(0.1, now_t - t0)
+                    mbps_live = (done_bytes / (1024 * 1024)) / el_live
+                    rem_live = max(0.0, ((total_bytes - done_bytes) / (1024 * 1024)) / max(0.1, mbps_live))
+                    em, es = divmod(int(rem_live), 60)
+                    tot_f = sum(counts.values())
+                    if prog_fn:
+                        prog_fn(pct_live, counts)
+                    else:
+                        filled = int(pct_live // 5)
+                        bar = "#" * filled + "-" * (20 - filled)
+                        sys.stdout.write(
+                            f"\r  [{bar}] {pct_live:5.1f}% | {done_bytes/(1024**3):5.2f}/{total_gb:.1f} GB | "
+                            f"{mbps_live:6.1f} MB/s | ETA {em:02d}m {es:02d}s | Files: {tot_f}   "
+                        )
+                        sys.stdout.flush()
                 if collect_ioc:
                     for k, pat in ioc_pats.items():
                         if len(iocs[k]) < 500:
@@ -1231,6 +1253,9 @@ def run_carve(device, out_dir, start_gb, end_gb, reverse=False, log_fn=print, pr
         log_fn("CARVE ERROR:\n" + traceback.format_exc())
 
     os.close(fd)
+    if not prog_fn:
+        sys.stdout.write("\n")
+        sys.stdout.flush()
     elapsed = time.time() - t0
     rep = os.path.join(out_dir, "Forensic Recovery Report.txt")
     with open(rep, "w", encoding="utf-8") as rf:
@@ -2142,7 +2167,7 @@ def _wsl_bridge_if_needed(dev, mode_name, out_dir, start_gb=0, end_gb=120, rever
             os.makedirs(out_dir, exist_ok=True)
         win_script = subprocess.check_output(["wslpath", "-w", os.path.abspath(__file__)], text=True).strip()
         win_out = out_dir if ":" in out_dir else subprocess.check_output(["wslpath", "-w", out_dir], text=True).strip()
-        cmd = ["python.exe", win_script, "--device", norm_dev, "--mode", mode_name, "--out", win_out,
+        cmd = ["python.exe", "-u", win_script, "--device", norm_dev, "--mode", mode_name, "--out", win_out,
                "--start-gb", str(start_gb), "--end-gb", str(end_gb), "--no-banner"]
         if reverse:
             cmd.append("--reverse")
@@ -2442,7 +2467,7 @@ def main():
 
     def _log(m):
         s = str(m)
-        print(s)
+        print(s, flush=True)
         if args.log:
             with open(args.log, "a", encoding="utf-8", errors="replace") as lf:
                 lf.write(s + "\n")
