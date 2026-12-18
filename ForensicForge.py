@@ -6,7 +6,8 @@ Supports:
   - Windows Raw Volumes (\\.\C:, \\.\F:, SD Cards, Pendrives, SSDs) + UAC Elevate
   - Kali Linux Block Devices (/dev/sdX, /dev/nvmeXnY, /dev/mmcblkX) + lsblk + sudo
   - Forensic Disk Images (.dd, .img, .raw)
-  - Reverse (End -> Start) & Forward (Start -> End) Raw Sector Scanning
+  - Reverse (End -> Start) & Forward (Start -> End) Raw Secto to z sab drives dikhana chiye ye and output directory bhi save ke iye fuchna chiye 
+  r Scanning
   - Physical Wrap-Around / Duplicate / 20-Signature Probe
   - Filesystem Inspector (NTFS $MFT + TRIM, exFAT, FAT32, ext4 superblock check)
   - SHA-256 Deduplicated Carver + Live Type Counters + Integrity Verifier
@@ -226,6 +227,27 @@ def list_all_drives():
                         "label": f"{dl}: {lbl_name} ({sz/(1024**3):.1f} GB - {dtype})",
                         "size_gb": gb,
                     })
+                d_cmd = "Get-Disk | Select-Object Number,FriendlyName,BusType,Size | ConvertTo-Json"
+                dout = subprocess.check_output(["powershell.exe", "-NoProfile", "-Command", d_cmd], text=True, timeout=5)
+                disks = json.loads(dout) if dout.strip() else []
+                if isinstance(disks, dict):
+                    disks = [disks]
+                for dk in disks:
+                    gb = max(1, int(round((dk.get("Size") or 0) / (1024**3))))
+                    drives.append({
+                        "device": f"\\\\.\\PhysicalDrive{dk['Number']}",
+                        "label": f"PhysicalDrive{dk['Number']}: {dk.get('FriendlyName','Disk')} ({gb} GB, {dk.get('BusType','')})",
+                        "size_gb": gb,
+                    })
+            except Exception:
+                pass
+        if platform.system() == "Darwin":
+            try:
+                out = subprocess.check_output(["diskutil", "list"], text=True, timeout=5)
+                for line in out.splitlines():
+                    if line.startswith("/dev/disk"):
+                        dpath = line.split()[0]
+                        drives.append({"device": dpath, "label": f"{dpath} (macOS Disk)", "size_gb": 120})
             except Exception:
                 pass
         elif os.path.isdir("/mnt"):
@@ -289,6 +311,27 @@ def list_all_drives():
                         "label": f"{dl}: {lbl_name} ({sz/(1024**3):.1f} GB - {dtype})",
                         "size_gb": gb,
                     })
+                d_cmd = "Get-Disk | Select-Object Number,FriendlyName,BusType,Size | ConvertTo-Json"
+                dout = subprocess.check_output(["powershell.exe", "-NoProfile", "-Command", d_cmd], text=True, timeout=5)
+                disks = json.loads(dout) if dout.strip() else []
+                if isinstance(disks, dict):
+                    disks = [disks]
+                for dk in disks:
+                    gb = max(1, int(round((dk.get("Size") or 0) / (1024**3))))
+                    drives.append({
+                        "device": f"\\\\.\\PhysicalDrive{dk['Number']}",
+                        "label": f"PhysicalDrive{dk['Number']}: {dk.get('FriendlyName','Disk')} ({gb} GB, {dk.get('BusType','')})",
+                        "size_gb": gb,
+                    })
+            except Exception:
+                pass
+        if platform.system() == "Darwin":
+            try:
+                out = subprocess.check_output(["diskutil", "list"], text=True, timeout=5)
+                for line in out.splitlines():
+                    if line.startswith("/dev/disk"):
+                        dpath = line.split()[0]
+                        drives.append({"device": dpath, "label": f"{dpath} (macOS Disk)", "size_gb": 120})
             except Exception:
                 pass
         elif os.path.isdir("/mnt"):
@@ -558,6 +601,27 @@ def save_dedup(dest, data, seen_hashes, mtime=None):
                         "label": f"{dl}: {lbl_name} ({sz/(1024**3):.1f} GB - {dtype})",
                         "size_gb": gb,
                     })
+                d_cmd = "Get-Disk | Select-Object Number,FriendlyName,BusType,Size | ConvertTo-Json"
+                dout = subprocess.check_output(["powershell.exe", "-NoProfile", "-Command", d_cmd], text=True, timeout=5)
+                disks = json.loads(dout) if dout.strip() else []
+                if isinstance(disks, dict):
+                    disks = [disks]
+                for dk in disks:
+                    gb = max(1, int(round((dk.get("Size") or 0) / (1024**3))))
+                    drives.append({
+                        "device": f"\\\\.\\PhysicalDrive{dk['Number']}",
+                        "label": f"PhysicalDrive{dk['Number']}: {dk.get('FriendlyName','Disk')} ({gb} GB, {dk.get('BusType','')})",
+                        "size_gb": gb,
+                    })
+            except Exception:
+                pass
+        if platform.system() == "Darwin":
+            try:
+                out = subprocess.check_output(["diskutil", "list"], text=True, timeout=5)
+                for line in out.splitlines():
+                    if line.startswith("/dev/disk"):
+                        dpath = line.split()[0]
+                        drives.append({"device": dpath, "label": f"{dpath} (macOS Disk)", "size_gb": 120})
             except Exception:
                 pass
         elif os.path.isdir("/mnt"):
@@ -2100,6 +2164,26 @@ def print_cli_banner():
 """)
 
 
+def _wsl_bridge_if_needed(dev, mode_name, out_dir, start_gb=0, end_gb=120, reverse=False, keyword="", wipe_method="", wipe_passes=1, confirm_wipe=""):
+    if not IS_WIN and (dev.startswith("\\\\.\\") or (len(dev) == 2 and dev[1] == ":")) and shutil.which("powershell.exe"):
+        norm_dev = dev if dev.startswith("\\\\.\\") else f"\\\\.\\{dev}"
+        os.makedirs(out_dir, exist_ok=True)
+        win_script = subprocess.check_output(["wslpath", "-w", os.path.abspath(__file__)], text=True).strip()
+        win_out = out_dir if ":" in out_dir else subprocess.check_output(["wslpath", "-w", out_dir], text=True).strip()
+        cmd = ["python.exe", win_script, "--device", norm_dev, "--mode", mode_name, "--out", win_out,
+               "--start-gb", str(start_gb), "--end-gb", str(end_gb)]
+        if reverse:
+            cmd.append("--reverse")
+        if keyword:
+            cmd.extend(["--keyword", keyword])
+        if wipe_method and mode_name == "sanitize":
+            cmd.extend(["--wipe-method", wipe_method, "--wipe-passes", str(wipe_passes), "--confirm-wipe", confirm_wipe])
+        print(f"  \033[38;5;51m[WSL -> WIN BRIDGE]\033[0m Executing raw I/O on {norm_dev} via Windows host...\n")
+        subprocess.run(cmd)
+        return True
+    return False
+
+
 def run_kali_tui():
     R = "\033[38;5;196m"
     C = "\033[38;5;51m"
@@ -2205,22 +2289,13 @@ def run_kali_tui():
         print()
 
     def _run_op(mode_name, **kw):
-        # If inside WSL and user picked a Windows raw device (\\.\F:), bridge cleanly to Windows Python
-        if not IS_WIN and dev.startswith("\\\\.\\") and shutil.which("powershell.exe"):
-            win_script = subprocess.check_output(["wslpath", "-w", os.path.abspath(__file__)], text=True).strip()
-            win_out = out_dir if ":" in out_dir else subprocess.check_output(["wslpath", "-m", out_dir], text=True).strip()
-            cmd = ["python.exe", win_script, "--device", dev, "--mode", mode_name, "--out", win_out,
-                   "--start-gb", str(start_gb), "--end-gb", str(end_gb)]
-            if reverse:
-                cmd.append("--reverse")
-            if kw.get("keyword"):
-                cmd.extend(["--keyword", kw["keyword"]])
-            if kw.get("wipe_method"):
-                cmd.extend(["--wipe-method", kw["wipe_method"], "--wipe-passes", str(kw.get("wipe_passes", 1)), "--confirm-wipe", kw.get("confirm_wipe", "")])
-            print(f"  {C}[WSL -> WIN BRIDGE]{RST} Running raw I/O on {dev} via Windows host...\n")
-            subprocess.run(cmd)
-            return True
-        return False
+        return _wsl_bridge_if_needed(
+            dev, mode_name, out_dir, start_gb, end_gb, reverse,
+            keyword=kw.get("keyword", ""),
+            wipe_method=kw.get("wipe_method", ""),
+            wipe_passes=kw.get("wipe_passes", 1),
+            confirm_wipe=kw.get("confirm_wipe", ""),
+        )
 
     while True:
         _box(
@@ -2378,6 +2453,11 @@ def main():
 
     if args.mode != "drives":
         print_cli_banner()
+    if args.mode not in ("drives", "audit", "web", "verify", "organize") and _wsl_bridge_if_needed(
+        args.device, args.mode, args.out, args.start_gb, args.end_gb, args.reverse,
+        keyword=args.keyword, wipe_method=args.wipe_method, wipe_passes=args.wipe_passes, confirm_wipe=args.confirm_wipe
+    ):
+        return
     if args.mode == "drives":
         for d in list_all_drives():
             print(d["device"], d["label"])
