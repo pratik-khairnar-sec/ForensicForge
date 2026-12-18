@@ -1243,7 +1243,12 @@ def run_carve(device, out_dir, start_gb, end_gb, reverse=False, log_fn=print, pr
             mbps = (done_gb * 1024.0) / el
             rem_s = ((total_gb - done_gb) * 1024.0) / max(0.1, mbps)
             eta_m = int(rem_s // 60)
-            log_fn(f"Block {blk_gb}->{blk_gb+2} GB ({pct:.1f}%) | {mbps:.1f} MB/s | ETA ~{eta_m}m | counts={counts}")
+            found_parts = [f"{v} {k.upper()}" for k, v in counts.items() if v > 0]
+            found_str = ", ".join(found_parts) if found_parts else "Scanning (0 files so far)"
+            if not prog_fn:
+                sys.stdout.write("\n")
+                sys.stdout.flush()
+            log_fn(f"  [Done: {blk_gb+2}/{end_gb} GB | {pct:.1f}% | {mbps:.1f} MB/s | Time Left: ~{eta_m}m] {found_str} (Total: {sum(counts.values())})")
             if prog_fn:
                 prog_fn(pct, counts)
             if len(seen_off) > 50000:
