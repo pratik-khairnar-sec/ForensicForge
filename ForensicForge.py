@@ -2204,7 +2204,9 @@ def run_kali_tui():
         return len(re.sub(r"\033\[[0-9;]*m", "", s))
 
     def _box(title, lines, bcol=C):
-        inner = WBOX - 2
+        max_ln = max([_vis_len(ln) for ln in lines] + [_vis_len(title) + 4])
+        wbox = max(84, max_ln + 4)
+        inner = wbox - 2
         t_clean = f" {title} " if title else ""
         pad_top = max(0, inner - _vis_len(t_clean) - 2)
         print(f"{bcol}╔══{t_clean}{'═' * pad_top}╗{RST}")
@@ -2233,16 +2235,18 @@ def run_kali_tui():
                 rows.append(f"{B}{W}[{idx:>2}]{RST} {tag} {W}{d['label']}{RST}  {D}({d['device']}){RST}")
         else:
             rows.append(f"{Y}No drives auto-detected.{RST}")
-        rows.append(f"{B}{M}[ M]{RST} {C}[IMG]{RST} Mount custom .img / .dd / .raw / block device path")
+        rows.append(f"{B}{M}[ M]{RST} {C}[IMG]{RST} Mount custom .img / .dd / .raw   {D}|  [R] Refresh Drives{RST}")
         _box(f"{C}{B}STEP 1 :: SELECT TARGET DRIVE OR MEDIA{RST}", rows, bcol=C)
         print()
         while True:
             try:
-                sel = input(f"  {C}{B}Select Target # (or M) [1]:{RST} ").strip()
+                sel = input(f"  {C}{B}Select Target # (or M / R) [1]:{RST} ").strip()
             except (EOFError, KeyboardInterrupt):
                 return None, None
             if not sel:
                 sel = "1"
+            if sel.lower() in ("r", "d"):
+                return _select_target()
             if sel.lower() == "m":
                 img = input(f"  {C}Enter full path to .img/.dd/.raw or device:{RST} ").strip()
                 if img:
