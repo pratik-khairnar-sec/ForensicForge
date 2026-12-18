@@ -93,6 +93,11 @@ try:
 except ImportError:
     frl = None
 
+try:
+    import forensic_sanitizer as fsz
+except ImportError:
+    fsz = None
+
 IS_WIN = platform.system() == "Windows"
 O_BIN = getattr(os, "O_BINARY", 0)
 CHUNK = 8 * 1024 * 1024
@@ -1766,7 +1771,7 @@ def main():
 
     ap = argparse.ArgumentParser(description="ForensicForge — Universal Forensic Recovery Suite")
     ap.add_argument("--device", default=r"\\.\F:")
-    ap.add_argument("--mode", choices=["drives", "full", "scan-all", "probe", "fs", "carve", "verify", "mem", "web", "organize", "image", "turbo", "audit"], required=True)
+    ap.add_argument("--mode", choices=["drives", "full", "scan-all", "probe", "fs", "carve", "verify", "mem", "web", "organize", "image", "turbo", "sanitize", "audit"], required=True)
     ap.add_argument("--port", type=int, default=8787)
     ap.add_argument("--out", default=r"C:\Users\prati\Documents\Recovered_Forensics_Output")
     ap.add_argument("--start-gb", type=int, default=0)
@@ -1774,6 +1779,9 @@ def main():
     ap.add_argument("--reverse", action="store_true")
     ap.add_argument("--keyword", default="Cybersecurity")
     ap.add_argument("--log", default="")
+    ap.add_argument("--confirm-wipe", default="")
+    ap.add_argument("--wipe-passes", type=int, default=1)
+    ap.add_argument("--wipe-method", choices=["clear", "purge"], default="purge")
     args = ap.parse_args()
 
     def _log(m):
@@ -1812,13 +1820,15 @@ def main():
         feb.acquire_forensic_dd_image(args.device, args.out, args.end_gb)
     elif args.mode == "turbo" and fts:
         fts.turbo_scan_and_hunt(args.device, args.out, args.start_gb, args.end_gb, log_fn=_log)
+    elif args.mode == "sanitize" and fsz:
+        fsz.sanitize_device_nist800_88(args.device, size_gb=args.end_gb, passes=args.wipe_passes, mode=args.wipe_method, confirm_token=args.confirm_wipe, log_fn=_log)
     elif args.mode == "audit":
         tools = ["vol", "vol3", "fls", "photorec", "smartctl", "adb", "john", "hashcat", "winpmem.exe", "pyinstaller"]
         avail = {t: bool(shutil.which(t)) for t in tools}
         mods = {"deep_engines": bool(fde), "live_os": bool(flo), "extra_carvers": bool(fec), "bridges": bool(feb),
                 "evidence": bool(fea), "adv_dfir": bool(fad), "integrations": bool(fit), "container": bool(fce),
-                "mobile": bool(fmc), "turbo": bool(fts), "redteam_leads": bool(frl)}
-        _log(f"Internal Modules (11/11): {mods}")
+                "mobile": bool(fmc), "turbo": bool(fts), "redteam_leads": bool(frl), "sanitizer": bool(fsz)}
+        _log(f"Internal Modules (12/12): {mods}")
         _log(f"External DFIR Tools on PATH: {avail}")
 
 

@@ -174,6 +174,14 @@ def run_synthetic_self_test():
         assert fad.parse_evtx_security_events(out_dir, log_fn=lambda m: None) >= 2
         assert os.path.isfile(os.path.join(out_dir, "Forensic_EVTX_Security_Events.txt"))
 
+        # Verify NIST SP 800-88 Sanitizer safety locks & purge/clear on synthetic file
+        import forensic_sanitizer as fsz
+        assert fsz.sanitize_device_nist800_88(r"\\.\C:", confirm_token="CONFIRM_SANITIZE", log_fn=lambda m: None) is False
+        wipe_file = os.path.join(tmp, "wipe_test.img")
+        with open(wipe_file, "wb") as wf:
+            wf.write(b"SECRET_DATA" * 1024)
+        assert fsz.sanitize_device_nist800_88(wipe_file, passes=2, mode="purge", confirm_token="CONFIRM_SANITIZE", log_fn=lambda m: None) is True
+
         carved = []
         for dp, _, fns in os.walk(out_dir):
             if "_Corrupt_Or_Partial" not in dp:
