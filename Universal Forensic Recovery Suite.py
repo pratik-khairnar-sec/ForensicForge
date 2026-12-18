@@ -892,7 +892,7 @@ def run_carve(device, out_dir, start_gb, end_gb, reverse=False, log_fn=print, pr
                     if idx == -1:
                         break
                     ao = base_off + idx - 4
-                    if ao >= 0 and ao % 512 == 0 and ao not in seen_off:
+                    if ao >= 0 and ao % 512 == 0 and ao not in seen_off and idx + 8 <= len(buf) and buf[idx + 4:idx + 8] in (b"isom", b"mp42", b"mp41", b"qt  ", b"M4V ", b"M4A ", b"avc1", b"3gp4", b"3gp5"):
                         sample = read_at(fd, ao, 64 * 1024 * 1024)
                         msz = parse_mp4_size(sample)
                         if msz:
@@ -908,7 +908,7 @@ def run_carve(device, out_dir, start_gb, end_gb, reverse=False, log_fn=print, pr
                     if idx == -1:
                         break
                     ao = base_off + idx
-                    if ao % 512 == 0 and ao not in seen_off:
+                    if ao % 512 == 0 and ao not in seen_off and idx + 10 <= len(buf) and (buf[idx + 3] & 0xE0) == 0:
                         sample = read_at(fd, ao, 16 * 1024 * 1024)
                         try:
                             d = zlib.decompressobj(16 + zlib.MAX_WBITS)
@@ -930,13 +930,15 @@ def run_carve(device, out_dir, start_gb, end_gb, reverse=False, log_fn=print, pr
                     if idx == -1:
                         break
                     ao = base_off + idx
-                    if ao % 512 == 0 and ao not in seen_off:
-                        sample = read_at(fd, ao, 16 * 1024 * 1024)
-                        psz = parse_pe_size(sample)
-                        if psz:
-                            seen_off.add(ao)
-                            if save_dedup(os.path.join(carve_dir, f"carved_{ao}.exe"), sample[:psz], seen_hash):
-                                counts["exe"] += 1
+                    if ao % 512 == 0 and ao not in seen_off and idx + 64 <= len(buf):
+                        pe_off = struct.unpack_from("<I", buf, idx + 60)[0]
+                        if 64 <= pe_off <= 4096 and idx + pe_off + 4 <= len(buf) and buf[idx + pe_off:idx + pe_off + 4] == b"PE\x00\x00":
+                            sample = read_at(fd, ao, 16 * 1024 * 1024)
+                            psz = parse_pe_size(sample)
+                            if psz:
+                                seen_off.add(ao)
+                                if save_dedup(os.path.join(carve_dir, f"carved_{ao}.exe"), sample[:psz], seen_hash):
+                                    counts["exe"] += 1
                     p = idx + 2
 
                 # 12b. ELF Linux Binaries (section-header exact size)
@@ -969,8 +971,9 @@ def run_carve(device, out_dir, start_gb, end_gb, reverse=False, log_fn=print, pr
                             counts["txt"] += 1
                     p = idx + 8
 
-                # 13. Plaintext / Code / Keys / CSV / JSON on sector boundaries
-                for sec_i in range(0, len(buf), 512):
+                # 13. Plaintext / Code / Keys / HTML on sector boundaries (C-regex fast prefilter)
+                for m_txt in re.finditer(rb"(?:\x00|^)(?:-----BEGIN |#!/|import |from |<!DOCTYPE html|<html)", buf):
+                    sec_i = (m_txt.start() // 512) * 512
                     sec = buf[sec_i:sec_i + 512]
                     ao = base_off + sec_i
                     if ao in seen_off:
