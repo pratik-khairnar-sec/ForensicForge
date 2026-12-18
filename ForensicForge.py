@@ -1792,6 +1792,9 @@ class ForensicGUI:
         self.nav_frames = {}
         self.nav_btns = {}
         self._build_ui()
+        self.root.bind("<F5>", lambda e: self.refresh_drives())
+        self.root.bind("<Control-l>", lambda e: self.log_box.delete("1.0", "end"))
+        self.root.bind("<Escape>", lambda e: self.stop_scan())
         self.refresh_drives()
         self._log_banner()
         self._poll_queue()
@@ -1819,6 +1822,7 @@ class ForensicGUI:
         style = ttk.Style()
         style.theme_use("clam")
         style.configure("Apex.Horizontal.TProgressbar", troughcolor="#18181b", background="#dc2626", thickness=12, borderwidth=0)
+        style.configure("Vertical.TScrollbar", troughcolor="#09090b", background="#27272a", arrowcolor="#a1a1aa", bordercolor="#09090b")
         style.configure("TCombobox", fieldbackground="#18181b", background="#27272a", foreground="#f4f4f5", arrowcolor="#ef4444", bordercolor="#27272a")
         style.map(
             "TCombobox",
@@ -1996,11 +2000,18 @@ class ForensicGUI:
         tk.Button(tel, text="Clear Log", bg="#27272a", fg="#e4e4e7", relief="flat", padx=10, pady=2, cursor="hand2", command=lambda: self.log_box.delete("1.0", "end")).pack(side="right")
 
         # Live Color-Tagged Console
-        self.log_box = scrolledtext.ScrolledText(main_col, bg="#050507", fg="#e4e4e7", font=("Consolas", 9), relief="flat", padx=12, pady=10)
+        self.log_box = scrolledtext.ScrolledText(main_col, bg="#050507", fg="#e4e4e7", font=("Consolas", 9), relief="flat", padx=12, pady=10, insertbackground="#ef4444")
         self.log_box.pack(fill="both", expand=True)
+        self.log_box.vbar.configure(bg="#27272a", troughcolor="#09090b", activebackground="#dc2626", relief="flat", width=10)
         self.log_box.tag_config("ERR", foreground="#f87171")
         self.log_box.tag_config("OK", foreground="#34d399")
         self.log_box.tag_config("INFO", foreground="#38bdf8")
+
+        sbar = tk.Frame(self.root, bg="#111116", pady=4, padx=14, highlightthickness=1, highlightbackground="#27272a")
+        sbar.pack(fill="x", side="bottom")
+        tk.Label(sbar, text="Shortcuts: [F5] Refresh Drives   |   [Ctrl+L] Clear Console   |   [Esc] Stop Scan",
+                 fg="#71717a", bg="#111116", font=("Consolas", 8)).pack(side="left")
+        tk.Label(sbar, text="FORENSICFORGE v2.0.0 APEX", fg="#ef4444", bg="#111116", font=("Consolas", 8, "bold")).pack(side="right")
 
     def pick_image(self):
         img = filedialog.askopenfilename(title="Select Disk Image", filetypes=[("Disk Images", "*.img *.dd *.raw *.bin"), ("All Files", "*.*")])
