@@ -9,6 +9,11 @@ import os
 import re
 import time
 
+try:
+    from forensic_signature_db import EXTENDED_SIGNATURES, EXTENDED_LEADS
+except ImportError:
+    EXTENDED_SIGNATURES, EXTENDED_LEADS = {}, {}
+
 # 52 real forensic file & container magic signatures
 SIGNATURE_VAULT = {
     "JPG": b"\xff\xd8\xff",
@@ -89,7 +94,13 @@ LEAD_PATTERNS = {
     "OVPN_CFG": re.compile(rb"<ca>\s*-----BEGIN CERTIFICATE-----"),
 }
 
-# Precompile single combined C-regex for all 52 signatures (longest first)
+# Merge extended signature & lead vaults if available
+if EXTENDED_SIGNATURES:
+    SIGNATURE_VAULT.update(EXTENDED_SIGNATURES)
+if EXTENDED_LEADS:
+    LEAD_PATTERNS.update(EXTENDED_LEADS)
+
+# Precompile single combined C-regex for all signatures (longest first)
 _SORTED_SIGS = sorted(SIGNATURE_VAULT.items(), key=lambda kv: len(kv[1]), reverse=True)
 _SIG_MAP = {v: k for k, v in _SORTED_SIGS}
 _TURBO_RE = re.compile(b"|".join(re.escape(v) for _, v in _SORTED_SIGS))
