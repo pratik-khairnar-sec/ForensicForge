@@ -1,0 +1,6 @@
+# Core suite runs 100% on Python 3.10+ standard library (zero required deps).
+# Optional packages for extended image/YARA/EnCase/RAM capabilities:
+Pillow>=10.0.0
+yara-python>=4.3.0
+pyewf-python>=20231119
+volatility3>=2.5.0
