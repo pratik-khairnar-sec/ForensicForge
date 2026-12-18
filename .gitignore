@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.log
+build/
+dist/
+*.spec
+Recovered_*/
+_Carved_All/
+_Corrupt_Or_Partial/
+*.dd
+*.raw
+*.img
+*.sha256
+Forensic_Image_*
+Live_RAM_*
