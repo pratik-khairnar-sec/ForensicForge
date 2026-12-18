@@ -14,6 +14,11 @@ try:
 except ImportError:
     EXTENDED_SIGNATURES, EXTENDED_LEADS = {}, {}
 
+try:
+    from forensic_redteam_leads import REDTEAM_LEADS
+except ImportError:
+    REDTEAM_LEADS = {}
+
 # 52 real forensic file & container magic signatures
 SIGNATURE_VAULT = {
     "JPG": b"\xff\xd8\xff",
@@ -99,6 +104,8 @@ if EXTENDED_SIGNATURES:
     SIGNATURE_VAULT.update(EXTENDED_SIGNATURES)
 if EXTENDED_LEADS:
     LEAD_PATTERNS.update(EXTENDED_LEADS)
+for _rk, (_, _rpat) in REDTEAM_LEADS.items():
+    LEAD_PATTERNS[_rk] = _rpat
 
 # Precompile single combined C-regex for all signatures (longest first)
 _SORTED_SIGS = sorted(SIGNATURE_VAULT.items(), key=lambda kv: len(kv[1]), reverse=True)

@@ -88,6 +88,11 @@ try:
 except ImportError:
     fts = None
 
+try:
+    import forensic_redteam_leads as frl
+except ImportError:
+    frl = None
+
 IS_WIN = platform.system() == "Windows"
 O_BIN = getattr(os, "O_BINARY", 0)
 CHUNK = 4 * 1024 * 1024
@@ -1136,6 +1141,8 @@ def run_full_scan(device, out_dir, start_gb, end_gb, reverse=False, keyword="Cyb
         if opts.get("ioc", True) and flo:
             flo.scan_recovered_yara_style(out_dir, log_fn)
             flo.collect_live_system_triage(out_dir, log_fn)
+        if opts.get("ioc", True) and frl:
+            frl.hunt_redteam_leads_in_dir(out_dir, out_dir, log_fn)
         if fit:
             yar_dir = opts.get("yar_dir", "")
             if yar_dir:
