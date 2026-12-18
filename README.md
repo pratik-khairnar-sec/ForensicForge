@@ -1,8 +1,29 @@
-# ⚔️ ForensicForge
+# ForensicForge v2.0
 
-> **Enterprise Cross-Platform Digital Forensics, Memory Triage & Raw Data Recovery Suite (Windows & Kali Linux) — v1.0.0**
+> **Single-File Digital Forensics, Memory Triage & Raw Data Recovery Suite**  
+> **136 Binary Signatures · 12 Integrated DFIR Engines · Kali Linux, WSL2, Windows & macOS**
 
-ForensicForge is a zero-dependency-core, Red Team-themed DFIR and raw sector recovery framework built for **incident responders, forensic investigators, and security researchers**. It supports Windows (`A:`–`Z:`, `\\.\PhysicalDriveN`, `MTP`/`ADB` mobile) and Kali Linux (`/dev/sd*`, `/dev/nvme*`, `/dev/mmcblk*`, `.dd`/`.img`/`.E01`).
+ForensicForge is a self-contained, single-file (`ForensicForge.py`) digital forensics and raw sector recovery suite engineered for incident responders, forensic analysts, and security researchers. It combines filesystem-level undelete (`NTFS $MFT`, `$I30` INDX slack, `exFAT`, `FAT32`), TRIM-aware raw carving with `SHA-256` deduplication, fake-capacity flash probing, `.evtx`/memory triage, and NIST SP 800-88 Rev. 1 media sanitization inside one portable tool.
+
+---
+
+## ForensicForge vs. Other DFIR & Recovery Tools
+
+| Capability | **ForensicForge v2.0** | **PhotoRec / TestDisk** | **Autopsy / SleuthKit** | **Foremost / Scalpel** | **Bulk Extractor** |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Single-File Standalone (`1` `.py` file)** | **Yes** | No | No (Heavy JVM/GUI) | No | No |
+| **Interactive `[Y/n]` Terminal Wizard + Live ETA** | **Yes (`0.5s` live)** | Basic Curses | GUI Only | CLI Only | CLI Only |
+| **Cross-OS (Kali / WSL2 Bridge / Win / macOS)** | **Yes** | Yes | Windows / Linux | Linux Only | Linux / macOS |
+| **WSL2 → Windows Raw USB/Disk Bridge (`\\.\F:`)** | **Yes (Single-Pass)** | No | No | No | No |
+| **Fragmented NTFS `$MFT` + `$I30` INDX Slack** | **Yes** | Partial (TestDisk) | Yes (`fls`) | No | No |
+| **TRIM Zero-Block Fast-Skip Carving** | **Yes** | No | No | No | No |
+| **Inline `SHA-256` Deduplication During Carve** | **Yes** | Post-scan only | Post-ingest | No | Partial |
+| **Magic-Byte Verification + Fragment Quarantine** | **Yes (`Corrupt Or Partial`)** | Partial | Via Modules | No | No |
+| **Original Name & Metadata Title/EXIF Restore** | **Yes** | No (`f00123.ext`) | Yes (FS only) | No (`00001.ext`) | No |
+| **Fake-Capacity / NAND Wrap-Around Probe** | **Yes (`--mode probe`)** | No | No | No | No |
+| **Shannon Entropy + LUKS / BitLocker Detection** | **Yes** | No | Partial | No | Histogram only |
+| **NIST SP 800-88 Rev. 1 Sanitize (`clear`/`purge`)** | **Yes (OS-Drive Guard)** | No | No | No | No |
+| **Built-in `.DD` Imager + `SHA-256` Manifest + HTML** | **Yes** | No | Separate / Heavy | No | No |
 
 ---
 
@@ -10,57 +31,76 @@ ForensicForge is a zero-dependency-core, Red Team-themed DFIR and raw sector rec
 
 ```mermaid
 flowchart LR
-    A["Targets: Drives A-Z / PhysicalDriveN / /dev/sdX / .img / .dd / MTP / ADB"] --> B["1. FS & Partition Probe (GPT/MBR/NTFS/exFAT/FAT32/ext4/APFS)"]
-    B --> C["2. Deleted-Entry Undelete (NTFS $MFT / exFAT / FAT32 + Orphan Subdirs)"]
-    C --> D["3. Entropy & Crypto Scan (Shannon >7.98 / LUKS / BitLocker)"]
-    D --> E["4. Single-Pass 30+ Format SHA-256 Deduplicated Carver + Metadata/mtime"]
-    E --> F["5. DFIR Triage (SQLite, YARA, Volatility3, Malware, EXIF/Stego, IOCs)"]
-    F --> G["6. Verify, Manifest CSV, MACB SuperTimeline & Red Team HTML Report"]
+    A["Target Media: /dev/sdX · /dev/nvme* · \\\\.\\F: · PhysicalDriveN · .img/.dd · ADB/MTP"] --> B["1. Partition & FS Inspector (GPT/MBR · NTFS $MFT/$I30 · exFAT · FAT32 · ext4)"]
+    B --> C["2. Deleted Record Undelete (Original Filenames & Timestamps)"]
+    C --> D["3. Shannon Entropy & Encrypted Container Scan (LUKS / BitLocker)"]
+    D --> E["4. TRIM-Skip Raw Carver (136 Signatures + SHA-256 Dedup + Metadata Rename)"]
+    E --> F["5. DFIR Triage (SQLite Deleted Strings · EVTX · YARA · Volatility3 · IOCs)"]
+    F --> G["6. Magic-Byte Integrity Check · MACB Timeline · HTML Report"]
 ```
 
 ---
 
-## Key Capabilities
+## Key Features
 
-- **Dual Red Team Interfaces:**
-  - **Desktop GUI (`tkinter`):** One-click drive/image/mobile selector, `[Y/N]` stage toggles, live type counters, and auto-UAC elevation.
-  - **Web Dashboard (`--mode web` on `http://127.0.0.1:8787`):** Live progress bar, custom `.yar` folder & `VT_API_KEY` inputs, inline image preview, and `xxd`-style Hex+ASCII viewer.
-- **30+ SHA-256 Deduplicated Carvers (`--mode carve` / `--mode full`):**
-  - **Archives & Containers:** POSIX `ustar` tar trees, `.zip`, `.docx`, `.pptx`, `.xlsx`, `.apk`, `.7z`, `.rar`, `.gz`, `.bz2`, `.xz`
-  - **Media & Images:** EXIF-safe `.jpg`, `.png`, `.gif`, `.webp`, `.psd`, `.mp4`/`.mov` (ISOBMFF), `.mkv`/`.webm`, `.avi`, `.wav`, `.mp3`, `.flac`, `.ogg`
-  - **Documents & Databases:** `.pdf` (last `%%EOF` + `/Root` check), `.sqlite`, `.rtf`, `.eml`, `.json`, `.xml`
-  - **Forensic & Code:** `.exe`/`.dll` (PE COFF), `.elf`, `.evtx`, `.pcap`, `.reg`, `.lnk`, `.pf` (Prefetch), plus headerless `.py`/`.js`/`.sql`/`.csv`/`.md`
-- **Original Filename & Timestamp Restoration (`os.utime`):** Restores tar `mtime`, filesystem names, EXIF `DateTimeOriginal`, PDF `/Title` & `/CreationDate`, and Office `docProps/core.xml` titles.
-- **Mobile & Enterprise Bridges:** Android (`MTP`/`ADB`) & iPhone (`MTP`) extraction, iOS `Manifest.db` path restorer, `.apk` permission auditor, bit-for-bit `.dd` imager with `.sha256`, Volatility 3, SleuthKit (`fls`), and `$UsnJrnl` parser.
+- **100% Portable Single-File Core (`ForensicForge.py`):** All 12 internal DFIR engines (`deep_engines`, `live_os`, `extra_carvers`, `bridges`, `evidence`, `adv_dfir`, `integrations`, `container`, `mobile`, `turbo`, `redteam_leads`, `sanitizer`) are bundled into one standalone Python file with zero local sidecar dependencies.
+- **Interactive Kali Terminal Wizard (`forensicforge`):**
+  1. **Auto-Detects Real Drives:** Displays actual local/removable disks (`lsblk`, `/proc/partitions`, `diskutil`, or Windows/USB volumes in WSL2) + `[M]` to mount `.img`/`.dd`/`.raw`.
+  2. **Auto-Detects `Downloads` Vault:** Defaults cleanly to your OS `Downloads/Recovered Forensics Output` folder.
+  3. **One-by-One `[Y/n]` Module Selection:** Enables/disables each stage cleanly, then executes in a single pass with a real-time `0.5s` progress bar (`%`, `GB covered`, `MB/s`, `ETA`, `Files`).
+- **Original Name & Metadata Restoration:**
+  - `NTFS Undeleted` / `exFAT` / `FAT32` preserve original filesystem filenames and `mtime`.
+  - Raw-carved files extract internal metadata (PDF `/Title`, Office `docProps/core.xml`, EXIF `DateTimeOriginal`) into clean, underscore-free filenames.
+- **NIST SP 800-88 Rev. 1 Sanitization (`--mode sanitize`):** Supports `clear` and multi-pass `purge` with strict OS-drive protection and explicit `CONFIRM_SANITIZE` authorization.
+- **Optional Desktop GUI (`--gui`) & Web Console (`--mode web`):** Full dark-mode desktop interface (`tkinter`) and local browser inspector.
 
 ---
 
 ## Quick Start
 
-### Windows (Run as Administrator for raw disk access)
-```powershell
-# Desktop Red Team UI
-.\Launch_Forensic_GUI.bat
+### Kali Linux / Debian / Ubuntu / WSL2
+```bash
+git clone https://github.com/pratik-khairnar-sec/ForensicForge.git
+cd ForensicForge
+chmod +x install.sh && ./install.sh
 
-# Red Team Web Dashboard (http://127.0.0.1:8787)
-.\Launch_Forensic_Web_UI.bat
+# Launch interactive terminal wizard
+forensicforge
 
-# CLI Examples
-python "Universal Forensic Recovery Suite.py" --mode drives
-python "Universal Forensic Recovery Suite.py" --mode full --device \\.\F: --out C:\Forensics_Out
+# Or with root for raw block devices (/dev/sdX, /dev/nvmeXnY)
+sudo forensicforge
 ```
 
-### Kali Linux
-```bash
-chmod +x install_kali.sh && ./install_kali.sh
-sudo python3 "Universal Forensic Recovery Suite.py" --mode web
+### Windows (Run as Administrator for raw physical disks)
+```powershell
+# Interactive terminal wizard
+python ForensicForge.py
+
+# Optional Desktop GUI
+python ForensicForge.py --gui
+
+# Direct CLI examples
+python ForensicForge.py --mode drives
+python ForensicForge.py --device \\.\F: --mode batch --batch-ops fs,undelete,carve,verify --start-gb 0 --end-gb 29
 ```
 
 ---
 
-## Verification & Self-Test
+## CLI Modes & Verification
 
 ```bash
-python forensic_integrations_and_tests.py
+# Audit all 12 internal engines and external DFIR tools on PATH
+forensicforge --mode audit
+
+# Probe a USB/flash drive for fake capacity or NAND wrap-around
+forensicforge --device /dev/sdb --mode probe --end-gb 32
+
+# Run synthetic end-to-end verification (carving, $I30, EVTX, MACB, HTML, sanitizer)
+python3 -c "import ForensicForge, forensic_integrations_and_tests as fit; fit.run_synthetic_self_test()"
 ```
-Runs an automated synthetic `.img` end-to-end test verifying carving, integrity validation, `Forensic_Evidence_Manifest.csv`, `Forensic_MACB_SuperTimeline.csv`, and `Forensic_Executive_Report.html`.
+
+---
+
+## Author
+
+**Pratik Sanjay Khairnar** (`@pratikkhairnarsec`)
