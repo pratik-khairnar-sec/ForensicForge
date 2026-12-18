@@ -692,20 +692,24 @@ def run_fs_inspect(device, keyword, log_fn=print):
             et = rdata[i]
             if et in (0x85, 0x05):
                 sc = rdata[i + 1]
+                if sc < 2 or sc > 18 or (i + (sc + 1) * 32) > len(rdata):
+                    i += 32
+                    continue
                 st = "ACTIVE" if et == 0x85 else "DELETED"
-                parts, fc, dl = [], 0, 0
-                for j in range(1, min(sc + 1, 20)):
+                parts, fc, dl, has_stream = [], 0, 0, False
+                for j in range(1, sc + 1):
                     o = i + j * 32
-                    if o + 32 > len(rdata):
-                        break
                     if rdata[o] in (0xC0, 0x40):
+                        has_stream = True
                         fc = struct.unpack_from("<I", rdata, o + 20)[0]
                         dl = struct.unpack_from("<Q", rdata, o + 24)[0]
                     elif rdata[o] in (0xC1, 0x41):
                         parts.append(rdata[o + 2:o + 32].decode("utf-16le", errors="ignore").rstrip("\x00"))
-                log_fn(f"[{st}] {''.join(parts)!r} | cluster={fc} | bytes={dl}")
-                i += (sc + 1) * 32
-                continue
+                fname = "".join(parts).strip()
+                if has_stream and fname and dl < (512 * 1024**3) and (fc >= 2 or dl == 0):
+                    log_fn(f"[{st}] {fname!r} | cluster={fc} | bytes={dl}")
+                    i += (sc + 1) * 32
+                    continue
             i += 32
         os.lseek(fd, fat_off * bps, os.SEEK_SET)
         fb = os.read(fd, min(fat_len * bps, 32 * 1024 * 1024))
@@ -2159,8 +2163,8 @@ def print_cli_banner():
  / __/ / /_/ / /  /  __/ / / (__  ) / /__/ __/ / /_/ / /  / /_/ /  __/
 /_/    \____/_/   \___/_/ /_/____/_/\___/_/    \____/_/   \__, /\___/ 
                                                          /____/       
-  ForensicForge v1.0.0 — APEX Red Team DFIR & Raw Recovery Suite
-  Author: @pratikkhairnarsec | 136 Signatures + 38 Leads | Windows & Kali
+  ForensicForge v2.0.0 — APEX Red Team DFIR & Raw Recovery Suite
+  Author: @pratikkhairnarsec | 136 Signatures + 74 Leads | Windows & Kali
 """)
 
 
@@ -2171,7 +2175,7 @@ def _wsl_bridge_if_needed(dev, mode_name, out_dir, start_gb=0, end_gb=120, rever
         win_script = subprocess.check_output(["wslpath", "-w", os.path.abspath(__file__)], text=True).strip()
         win_out = out_dir if ":" in out_dir else subprocess.check_output(["wslpath", "-w", out_dir], text=True).strip()
         cmd = ["python.exe", win_script, "--device", norm_dev, "--mode", mode_name, "--out", win_out,
-               "--start-gb", str(start_gb), "--end-gb", str(end_gb)]
+               "--start-gb", str(start_gb), "--end-gb", str(end_gb), "--no-banner"]
         if reverse:
             cmd.append("--reverse")
         if keyword:
@@ -2431,6 +2435,7 @@ def main():
     ap.add_argument("--confirm-wipe", default="")
     ap.add_argument("--wipe-passes", type=int, default=1)
     ap.add_argument("--wipe-method", choices=["clear", "purge"], default="purge")
+    ap.add_argument("--no-banner", action="store_true")
     args = ap.parse_args()
 
     if args.gui:
@@ -2451,7 +2456,7 @@ def main():
                 lf.write(s + "\n")
                 lf.flush()
 
-    if args.mode != "drives":
+    if args.mode != "drives" and not args.no_banner:
         print_cli_banner()
     if args.mode not in ("drives", "audit", "web", "verify", "organize") and _wsl_bridge_if_needed(
         args.device, args.mode, args.out, args.start_gb, args.end_gb, args.reverse,
