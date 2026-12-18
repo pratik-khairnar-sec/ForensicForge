@@ -572,64 +572,96 @@ def run_fs_inspect(device, keyword, log_fn=print):
 
 def run_ntfs_undelete(device, out_dir, keyword="", log_fn=print):
     fd = os.open(device, os.O_RDONLY | O_BIN)
+    fd_data = os.open(device, os.O_RDONLY | O_BIN)
     os.lseek(fd, 0, os.SEEK_SET)
     vbr = os.read(fd, 512)
     if vbr[3:11] != b"NTFS    ":
         os.close(fd)
+        os.close(fd_data)
         return 0
     bps = struct.unpack_from("<H", vbr, 11)[0]
     csz = bps * vbr[13]
-    mft_off = struct.unpack_from("<Q", vbr, 48)[0] * csz
+    mft_lcn = struct.unpack_from("<Q", vbr, 48)[0]
+    mft_off = mft_lcn * csz
     undel_dir = os.path.join(out_dir, "_NTFS_Undeleted")
     os.makedirs(undel_dir, exist_ok=True)
     recovered = 0
     kw_u16 = keyword.encode("utf-16le") if keyword else b""
-    os.lseek(fd, mft_off, os.SEEK_SET)
-    for _ in range(16):  # Scan 256 MB of $MFT
-        data = os.read(fd, 16 * 1024 * 1024)
-        if not data:
-            break
-        for off in range(0, len(data), 1024):
-            rec = data[off:off + 1024]
-            if len(rec) < 1024 or rec[:4] != b"FILE":
-                continue
-            if (struct.unpack_from("<H", rec, 22)[0] & 1) != 0:
-                continue  # skip active files
-            if kw_u16 and kw_u16 not in rec:
-                continue
-            p, fname, runs, rsz = struct.unpack_from("<H", rec, 20)[0], "", [], 0
-            while p + 8 <= 1024:
-                at = struct.unpack_from("<I", rec, p)[0]
-                if at == 0xFFFFFFFF:
-                    break
-                al = struct.unpack_from("<I", rec, p + 4)[0]
-                if al == 0 or p + al > 1024:
-                    break
-                if at == 0x30:
-                    co = struct.unpack_from("<H", rec, p + 20)[0]
+
+    def _parse_rec_runs(rec):
+        p, fname, runs, rsz = struct.unpack_from("<H", rec, 20)[0], "", [], 0
+        while p + 8 <= 1024:
+            at = struct.unpack_from("<I", rec, p)[0]
+            if at == 0xFFFFFFFF or at == 0:
+                break
+            al = struct.unpack_from("<I", rec, p + 4)[0]
+            if al < 16 or p + al > 1024:
+                break
+            if at == 0x30 and rec[p + 8] == 0:
+                co = struct.unpack_from("<H", rec, p + 20)[0]
+                if p + co + 66 <= p + al:
                     nl = rec[p + co + 64]
-                    fname = rec[p + co + 66:p + co + 66 + nl * 2].decode("utf-16le", errors="ignore")
-                elif at == 0x80 and rec[p + 8]:
-                    rsz = struct.unpack_from("<Q", rec, p + 48)[0]
-                    runs = parse_ntfs_runlist(rec[p + struct.unpack_from("<H", rec, p + 32)[0]:p + al])
-                p += al
-            if fname and runs and 0 < rsz <= 128 * 1024 * 1024:
-                first = read_at(fd, runs[0][0] * csz, min(512, rsz))
-                if any(b != 0 for b in first):
-                    safe_fn = re.sub(r'[<>:"/\\|?*]', "_", fname)
+                    if p + co + 66 + nl * 2 <= p + al:
+                        fname = rec[p + co + 66:p + co + 66 + nl * 2].decode("utf-16le", errors="ignore")
+            elif at == 0x80 and rec[p + 8]:
+                rsz = struct.unpack_from("<Q", rec, p + 48)[0]
+                runs = parse_ntfs_runlist(rec[p + struct.unpack_from("<H", rec, p + 32)[0]:p + al])
+            p += al
+        return fname, runs, rsz
+
+    os.lseek(fd, mft_off, os.SEEK_SET)
+    rec0 = os.read(fd, 1024)
+    _, mft_runs, _ = _parse_rec_runs(rec0) if rec0[:4] == b"FILE" else ("", [], 0)
+    if not mft_runs:
+        mft_runs = [(mft_lcn, 65536)]
+
+    for run_lcn, run_len in mft_runs:
+        pos = 0
+        run_bytes = run_len * csz
+        while pos < run_bytes:
+            try:
+                os.lseek(fd, run_lcn * csz + pos, os.SEEK_SET)
+                data = os.read(fd, min(4 * 1024 * 1024, run_bytes - pos))
+            except OSError:
+                break
+            if len(data) < 1024:
+                break
+            for off in range(0, len(data), 1024):
+                rec = data[off:off + 1024]
+                if len(rec) < 1024 or rec[:4] != b"FILE":
+                    continue
+                flags = struct.unpack_from("<H", rec, 22)[0]
+                if (flags & 1) or (flags & 2):
+                    continue
+                if kw_u16 and kw_u16 not in rec:
+                    continue
+                try:
+                    fname, runs, rsz = _parse_rec_runs(rec)
+                    if not fname or not runs or not (0 < rsz <= 128 * 1024 * 1024):
+                        continue
+                    first = read_at(fd_data, runs[0][0] * csz, 512)[:min(512, rsz)]
+                    if not any(first):
+                        continue
+                    safe_fn = re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", fname).strip(" .") or "recovered_file"
                     dest = os.path.join(undel_dir, safe_fn)
                     if not os.path.exists(dest):
                         rem = rsz
                         with open(dest, "wb") as out:
                             for lcn, rlen in runs:
-                                if rem <= 0:
+                                if rem <= 0 or lcn <= 0 or rlen <= 0:
                                     break
                                 take = min(rem, rlen * csz)
-                                out.write(read_at(fd, lcn * csz, take))
+                                aligned = ((take + 511) // 512) * 512
+                                out.write(read_at(fd_data, lcn * csz, aligned)[:take])
                                 rem -= take
                         recovered += 1
-                        log_fn(f"[NTFS UNDELETE] {safe_fn} ({rsz} bytes)")
+                        if recovered <= 40 or recovered % 50 == 0:
+                            log_fn(f"[NTFS UNDELETE] {safe_fn} ({rsz} bytes)")
+                except Exception:
+                    continue
+            pos += len(data)
     os.close(fd)
+    os.close(fd_data)
     return recovered
 
 
@@ -690,6 +722,10 @@ def run_carve(device, out_dir, start_gb, end_gb, reverse=False, log_fn=print, pr
                     continue
                 if not data:
                     break
+                if not any(data[:4096]) and not any(data):
+                    offset += len(data)
+                    overlap = b""
+                    continue
                 buf = overlap + data
                 base_off = offset - len(overlap)
 
@@ -1589,88 +1625,185 @@ def run_web_ui(port=8787):
 class ForensicGUI:
     def __init__(self, root):
         self.root = root
-        self.root.title("RED TEAM FORENSIC & RECOVERY SUITE — PRATIK")
-        self.root.geometry("980x700")
-        self.root.configure(bg="#090407")
+        self.root.title("FORENSICFORGE v2.0 APEX — KALI & WINDOWS DFIR COMMAND CENTER")
+        self.root.geometry("1200x800")
+        self.root.minsize(1020, 680)
+        self.root.configure(bg="#09090b")
         self.stop_ev = threading.Event()
         self.q = queue.Queue()
         self.drives = []
+        self.nav_frames = {}
+        self.nav_btns = {}
         self._build_ui()
         self.refresh_drives()
         self._poll_queue()
 
+    def _open_path(self, path):
+        if not os.path.exists(path):
+            return
+        if IS_WIN:
+            os.startfile(path)
+        else:
+            subprocess.Popen(["xdg-open", path])
+
+    def _switch_tab(self, name):
+        for k, f in self.nav_frames.items():
+            f.pack_forget()
+            self.nav_btns[k].configure(bg="#111116", fg="#a1a1aa")
+        self.nav_frames[name].pack(fill="both", expand=True)
+        self.nav_btns[name].configure(bg="#dc2626", fg="#ffffff")
+
     def _build_ui(self):
         style = ttk.Style()
         style.theme_use("clam")
-        style.configure("TProgressbar", troughcolor="#1f0a11", background="#ef4444", thickness=18)
+        style.configure("Apex.Horizontal.TProgressbar", troughcolor="#18181b", background="#dc2626", thickness=14, borderwidth=0)
+        style.configure("TCombobox", fieldbackground="#18181b", background="#27272a", foreground="#f4f4f5")
 
-        hdr = tk.Frame(self.root, bg="#14080e", pady=10, padx=14)
+        # Top Command Header Bar
+        hdr = tk.Frame(self.root, bg="#111116", pady=10, padx=16, highlightthickness=1, highlightbackground="#27272a")
         hdr.pack(fill="x")
-        tk.Label(hdr, text="RED TEAM // FORENSIC RECOVERY SUITE", font=("Segoe UI", 14, "bold"), fg="#ef4444", bg="#14080e").pack(side="left")
-        admin_txt = "ADMIN: YES (Raw Disk Ready)" if is_admin() else "ADMIN: NO (Click to Elevate)"
-        admin_col = "#dc2626" if is_admin() else "#f97316"
-        btn_adm = tk.Button(hdr, text=admin_txt, bg=admin_col, fg="#ffffff", font=("Segoe UI", 9, "bold"),
-                            relief="flat", padx=10, command=relaunch_as_admin)
-        btn_adm.pack(side="right")
+        tk.Label(hdr, text="FORENSICFORGE v2.0", font=("Consolas", 15, "bold"), fg="#ef4444", bg="#111116").pack(side="left")
+        tk.Label(hdr, text="  APEX DFIR & RAW RECOVERY", font=("Segoe UI", 10, "bold"), fg="#e4e4e7", bg="#111116").pack(side="left")
 
-        cfg = tk.Frame(self.root, bg="#090407", padx=14, pady=10)
-        cfg.pack(fill="x")
+        plat_lbl = f"OS: {'WINDOWS' if IS_WIN else 'KALI / LINUX'} | 12/12 ENGINES"
+        tk.Label(hdr, text=plat_lbl, bg="#18181b", fg="#10b981", font=("Consolas", 9, "bold"), padx=10, pady=4).pack(side="right", padx=6)
+        admin_txt = "PRIVILEGE: ROOT / ADMIN" if is_admin() else "ELEVATE TO ADMIN"
+        admin_col = "#166534" if is_admin() else "#b45309"
+        tk.Button(hdr, text=admin_txt, bg=admin_col, fg="#ffffff", font=("Segoe UI", 9, "bold"),
+                  relief="flat", padx=12, pady=4, command=relaunch_as_admin).pack(side="right", padx=4)
 
-        tk.Label(cfg, text="Target Drive:", fg="#fee2e2", bg="#090407", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, sticky="w")
+        # Shared Target & Output Bar
+        target_bar = tk.Frame(self.root, bg="#0d0d12", padx=16, pady=10, highlightthickness=1, highlightbackground="#1f1f27")
+        target_bar.pack(fill="x", padx=12, pady=(10, 6))
+        tk.Label(target_bar, text="TARGET MEDIA", fg="#ef4444", bg="#0d0d12", font=("Consolas", 9, "bold")).grid(row=0, column=0, sticky="w")
         self.drive_var = tk.StringVar()
-        self.drive_cb = ttk.Combobox(cfg, textvariable=self.drive_var, width=52, state="readonly")
+        self.drive_cb = ttk.Combobox(target_bar, textvariable=self.drive_var, width=62, state="readonly")
         self.drive_cb.grid(row=0, column=1, padx=8, sticky="w")
-        tk.Button(cfg, text="Refresh Drives", bg="#450a0a", fg="#fee2e2", relief="flat", padx=10, command=self.refresh_drives).grid(row=0, column=2, padx=4)
-        tk.Button(cfg, text="Open .img/.dd", bg="#7f1d1d", fg="#fee2e2", relief="flat", padx=10, command=self.pick_image).grid(row=0, column=3, padx=4)
+        tk.Button(target_bar, text="Refresh Drives", bg="#27272a", fg="#f4f4f5", relief="flat", padx=10, pady=3, command=self.refresh_drives).grid(row=0, column=2, padx=4)
+        tk.Button(target_bar, text="Mount .IMG / .DD", bg="#7f1d1d", fg="#ffffff", relief="flat", padx=10, pady=3, command=self.pick_image).grid(row=0, column=3, padx=4)
 
-        tk.Label(cfg, text="Output Folder:", fg="#fee2e2", bg="#090407", font=("Segoe UI", 10, "bold")).grid(row=1, column=0, sticky="w", pady=6)
-        self.out_var = tk.StringVar(value=r"C:\Users\prati\Documents\Recovered_Forensics_Output")
-        tk.Entry(cfg, textvariable=self.out_var, width=55, bg="#14080e", fg="#fee2e2", insertbackground="#ef4444", relief="flat").grid(row=1, column=1, padx=8, sticky="w")
-        tk.Button(cfg, text="Browse", bg="#450a0a", fg="#fee2e2", relief="flat", padx=10, command=self.browse_out).grid(row=1, column=2, padx=4)
+        tk.Label(target_bar, text="OUTPUT VAULT", fg="#38bdf8", bg="#0d0d12", font=("Consolas", 9, "bold")).grid(row=1, column=0, sticky="w", pady=(8, 0))
+        default_out = r"C:\Users\prati\Documents\Recovered_Forensics_Output" if IS_WIN else os.path.expanduser("~/Recovered_Forensics_Output")
+        self.out_var = tk.StringVar(value=default_out)
+        tk.Entry(target_bar, textvariable=self.out_var, width=65, bg="#18181b", fg="#f4f4f5", insertbackground="#ef4444", relief="flat").grid(row=1, column=1, padx=8, pady=(8, 0), sticky="w")
+        tk.Button(target_bar, text="Browse", bg="#27272a", fg="#f4f4f5", relief="flat", padx=10, pady=3, command=self.browse_out).grid(row=1, column=2, padx=4, pady=(8, 0))
+        tk.Button(target_bar, text="Open Output", bg="#065f46", fg="#ffffff", relief="flat", padx=10, pady=3, command=lambda: self._open_path(self.out_var.get())).grid(row=1, column=3, padx=4, pady=(8, 0))
 
-        opts = tk.Frame(cfg, bg="#090407")
-        opts.grid(row=2, column=0, columnspan=3, sticky="w", pady=4)
-        tk.Label(opts, text="Start GB:", fg="#fca5a5", bg="#090407").pack(side="left")
+        # Body Split: Left Navigation Rail + Right Workspace
+        body = tk.Frame(self.root, bg="#09090b")
+        body.pack(fill="x", padx=12, pady=4)
+
+        rail = tk.Frame(body, bg="#111116", width=190, highlightthickness=1, highlightbackground="#27272a")
+        rail.pack(side="left", fill="y", padx=(0, 10))
+        rail.pack_propagate(False)
+        tk.Label(rail, text="MODULES", fg="#71717a", bg="#111116", font=("Consolas", 8, "bold"), pady=8).pack(anchor="w", padx=12)
+
+        workspace = tk.Frame(body, bg="#111116", highlightthickness=1, highlightbackground="#27272a", padx=14, pady=10)
+        workspace.pack(side="left", fill="both", expand=True)
+
+        tabs = [
+            ("recovery", "Recovery & Carve"),
+            ("dfir", "Disk & FS Forensics"),
+            ("mobile", "Mobile & Sanitize"),
+            ("audit", "Engine Audit (12/12)"),
+        ]
+        for key, label in tabs:
+            b = tk.Button(rail, text=f"  {label}", anchor="w", bg="#111116", fg="#a1a1aa",
+                          font=("Segoe UI", 9, "bold"), relief="flat", pady=9, command=lambda k=key: self._switch_tab(k))
+            b.pack(fill="x", padx=6, pady=2)
+            self.nav_btns[key] = b
+            self.nav_frames[key] = tk.Frame(workspace, bg="#111116")
+
+        # Tab 1: Recovery & Carve
+        t1 = self.nav_frames["recovery"]
+        r1 = tk.Frame(t1, bg="#111116")
+        r1.pack(fill="x", pady=(0, 6))
+        tk.Label(r1, text="Start GB:", fg="#d4d4d8", bg="#111116", font=("Segoe UI", 9)).pack(side="left")
         self.start_gb = tk.IntVar(value=0)
-        tk.Entry(opts, textvariable=self.start_gb, width=6, bg="#14080e", fg="#fee2e2", relief="flat").pack(side="left", padx=6)
-        tk.Label(opts, text="End GB:", fg="#fca5a5", bg="#090407").pack(side="left")
+        tk.Entry(r1, textvariable=self.start_gb, width=6, bg="#18181b", fg="#f4f4f5", relief="flat").pack(side="left", padx=6)
+        tk.Label(r1, text="End GB:", fg="#d4d4d8", bg="#111116", font=("Segoe UI", 9)).pack(side="left")
         self.end_gb = tk.IntVar(value=120)
-        tk.Entry(opts, textvariable=self.end_gb, width=6, bg="#14080e", fg="#fee2e2", relief="flat").pack(side="left", padx=6)
+        tk.Entry(r1, textvariable=self.end_gb, width=6, bg="#18181b", fg="#f4f4f5", relief="flat").pack(side="left", padx=6)
         self.rev_var = tk.BooleanVar(value=False)
-        tk.Checkbutton(opts, text="Reverse (End->Start)", variable=self.rev_var,
-                       bg="#090407", fg="#ef4444", selectcolor="#14080e", activebackground="#090407").pack(side="left", padx=10)
+        tk.Checkbutton(r1, text="Reverse Sweep (End -> Start)", variable=self.rev_var,
+                       bg="#111116", fg="#ef4444", selectcolor="#18181b", activebackground="#111116").pack(side="left", padx=12)
 
-        yn = tk.Frame(cfg, bg="#090407")
-        yn.grid(row=3, column=0, columnspan=4, sticky="w", pady=2)
+        yn = tk.Frame(t1, bg="#111116")
+        yn.pack(fill="x", pady=4)
         self.yn_vars = {}
         for key, lbl in [("fs", "FS/MFT"), ("undelete", "Undelete"), ("entropy", "Entropy/LUKS"),
                          ("carve", "15-Carver"), ("ioc", "IOC/YARA"), ("browser", "BrowserDB"), ("verify", "Verify+HTML")]:
             v = tk.BooleanVar(value=True)
             self.yn_vars[key] = v
-            tk.Checkbutton(yn, text=f"{lbl} [Y/N]", variable=v, bg="#090407", fg="#fca5a5",
-                           selectcolor="#14080e", activebackground="#090407").pack(side="left", padx=6)
+            tk.Checkbutton(yn, text=f"{lbl} [Y/N]", variable=v, bg="#111116", fg="#e4e4e7",
+                           selectcolor="#18181b", activebackground="#111116").pack(side="left", padx=6)
 
-        btns = tk.Frame(self.root, bg="#090407", padx=14, pady=6)
-        btns.pack(fill="x")
+        b1 = tk.Frame(t1, bg="#111116")
+        b1.pack(fill="x", pady=(8, 2))
         for txt, col, cmd in [
             ("ONE-CLICK FULL RECOVERY", "#dc2626", lambda: self.launch("full")),
-            ("Probe Drive", "#991b1b", lambda: self.launch("probe")),
-            ("FS / MFT", "#7f1d1d", lambda: self.launch("fs")),
-            ("Mem/IOC Triage", "#b91c1c", lambda: self.launch("mem")),
-            ("Verify", "#c2410c", lambda: self.launch("verify")),
-            ("STOP", "#450a0a", self.stop_scan),
-            ("Open Output", "#27272a", lambda: os.startfile(self.out_var.get()) if os.path.exists(self.out_var.get()) else None),
+            ("FAST CARVE (TRIM SKIP)", "#b91c1c", lambda: self.launch("carve")),
+            ("TURBO 136+74 ENGINE", "#991b1b", lambda: self.launch("turbo")),
+            ("SCAN ALL EXTERNAL", "#7f1d1d", lambda: self.launch("scan-all")),
+            ("STOP SCAN", "#3f3f46", self.stop_scan),
         ]:
-            tk.Button(btns, text=txt, bg=col, fg="white", font=("Segoe UI", 9, "bold"), relief="flat", padx=12, pady=6, command=cmd).pack(side="left", padx=4)
+            tk.Button(b1, text=txt, bg=col, fg="white", font=("Segoe UI", 9, "bold"), relief="flat", padx=12, pady=7, command=cmd).pack(side="left", padx=4)
 
-        self.pbar = ttk.Progressbar(self.root, orient="horizontal", mode="determinate")
-        self.pbar.pack(fill="x", padx=14, pady=6)
+        # Tab 2: Disk & FS Forensics
+        t2 = self.nav_frames["dfir"]
+        tk.Label(t2, text="Deep Filesystem, Metadata, Imaging & Verification Pipelines", fg="#a1a1aa", bg="#111116", font=("Segoe UI", 9)).pack(anchor="w", pady=(0, 8))
+        b2 = tk.Frame(t2, bg="#111116")
+        b2.pack(fill="x")
+        for txt, col, cmd in [
+            ("Inspect FS / $MFT / $I30", "#1d4ed8", lambda: self.launch("fs")),
+            ("Probe Drive Noise / Fake Cap", "#0369a1", lambda: self.launch("probe")),
+            ("Memory & IOC Triage", "#b91c1c", lambda: self.launch("mem")),
+            ("Verify & Build HTML Report", "#047857", lambda: self.launch("verify")),
+            ("Metadata Rename & Dedup", "#6d28d9", lambda: self.launch("organize")),
+            ("Acquire .DD + SHA-256", "#b45309", lambda: self.launch("image")),
+        ]:
+            tk.Button(b2, text=txt, bg=col, fg="white", font=("Segoe UI", 9, "bold"), relief="flat", padx=10, pady=7, command=cmd).pack(side="left", padx=4, pady=4)
 
-        self.stats_var = tk.StringVar(value="TAR: 0 | JPG: 0 | PNG: 0 | PDF: 0 | OFFICE/ZIP: 0 | GZ: 0 | EXE: 0 | TXT: 0 | Media: 0")
-        tk.Label(self.root, textvariable=self.stats_var, fg="#ef4444", bg="#090407", font=("Consolas", 9, "bold")).pack(anchor="w", padx=14)
+        # Tab 3: Mobile & Sanitize (NIST 800-88)
+        t3 = self.nav_frames["mobile"]
+        tk.Label(t3, text="Mobile ADB/MTP Extraction & NIST SP 800-88 Rev.1 Removable Media Sanitizer", fg="#a1a1aa", bg="#111116", font=("Segoe UI", 9)).pack(anchor="w", pady=(0, 8))
+        srow = tk.Frame(t3, bg="#111116")
+        srow.pack(fill="x", pady=4)
+        tk.Label(srow, text="Wipe Mode:", fg="#e4e4e7", bg="#111116").pack(side="left")
+        self.wipe_mode_var = tk.StringVar(value="purge")
+        ttk.Combobox(srow, textvariable=self.wipe_mode_var, values=["clear", "purge"], width=10, state="readonly").pack(side="left", padx=6)
+        tk.Label(srow, text="Passes:", fg="#e4e4e7", bg="#111116").pack(side="left")
+        self.wipe_passes_var = tk.IntVar(value=1)
+        tk.Entry(srow, textvariable=self.wipe_passes_var, width=4, bg="#18181b", fg="#f4f4f5", relief="flat").pack(side="left", padx=6)
+        tk.Label(srow, text="Confirm Token (type CONFIRM_SANITIZE):", fg="#f59e0b", bg="#111116").pack(side="left", padx=(10, 4))
+        self.wipe_confirm_var = tk.StringVar(value="")
+        tk.Entry(srow, textvariable=self.wipe_confirm_var, width=20, bg="#18181b", fg="#f4f4f5", relief="flat").pack(side="left", padx=4)
+        tk.Button(srow, text="RUN NIST 800-88 SANITIZE", bg="#dc2626", fg="white", font=("Segoe UI", 9, "bold"),
+                  relief="flat", padx=12, pady=6, command=lambda: self.launch("sanitize")).pack(side="left", padx=8)
 
-        self.log_box = scrolledtext.ScrolledText(self.root, bg="#050204", fg="#fca5a5", font=("Consolas", 9), relief="flat")
+        # Tab 4: Module Audit
+        t4 = self.nav_frames["audit"]
+        tk.Label(t4, text="Verify All 12 Internal Forensic Engines & External DFIR Binaries on PATH", fg="#a1a1aa", bg="#111116", font=("Segoe UI", 9)).pack(anchor="w", pady=(0, 8))
+        tk.Button(t4, text="RUN 12/12 ENGINE AUDIT", bg="#059669", fg="white", font=("Segoe UI", 9, "bold"),
+                  relief="flat", padx=14, pady=7, command=lambda: self.launch("audit")).pack(anchor="w")
+
+        self._switch_tab("recovery")
+
+        # Telemetry Progress + KPI Bar
+        tel = tk.Frame(self.root, bg="#09090b", padx=14, pady=6)
+        tel.pack(fill="x")
+        self.pbar = ttk.Progressbar(tel, orient="horizontal", mode="determinate", style="Apex.Horizontal.TProgressbar")
+        self.pbar.pack(fill="x", pady=(0, 6))
+        self.stats_var = tk.StringVar(value="TAR: 0 | JPG: 0 | PNG: 0 | PDF: 0 | OFFICE/ZIP: 0 | GZ: 0 | EXE: 0 | TXT: 0 | MEDIA: 0")
+        tk.Label(tel, textvariable=self.stats_var, fg="#10b981", bg="#09090b", font=("Consolas", 9, "bold")).pack(side="left")
+        tk.Button(tel, text="Clear Log", bg="#27272a", fg="#e4e4e7", relief="flat", padx=8, command=lambda: self.log_box.delete("1.0", "end")).pack(side="right")
+
+        # Live Color-Tagged Console
+        self.log_box = scrolledtext.ScrolledText(self.root, bg="#050507", fg="#e4e4e7", font=("Consolas", 9), relief="flat", padx=10, pady=8)
         self.log_box.pack(fill="both", expand=True, padx=14, pady=(0, 14))
+        self.log_box.tag_config("ERR", foreground="#f87171")
+        self.log_box.tag_config("OK", foreground="#34d399")
+        self.log_box.tag_config("INFO", foreground="#38bdf8")
 
     def pick_image(self):
         img = filedialog.askopenfilename(title="Select Disk Image", filetypes=[("Disk Images", "*.img *.dd *.raw *.bin"), ("All Files", "*.*")])
@@ -1698,14 +1831,14 @@ class ForensicGUI:
         self.q.put(("log", "Stopping scan cleanly..."))
 
     def launch(self, mode):
-        if not is_admin() and mode in ("full", "probe", "fs", "carve", "mem"):
-            if messagebox.askyesno("Admin Required", "Raw drive access requires Administrator privileges. Relaunch as Admin now?"):
+        if not is_admin() and mode in ("full", "probe", "fs", "carve", "mem", "turbo", "image", "sanitize"):
+            if messagebox.askyesno("Admin Required", "Raw drive access requires Administrator/root privileges. Relaunch elevated now?"):
                 relaunch_as_admin()
             return
         idx = self.drive_cb.current()
-        if idx < 0:
+        if idx < 0 and mode not in ("verify", "organize", "audit", "scan-all"):
             return
-        dev = self.drives[idx]["device"]
+        dev = self.drives[idx]["device"] if idx >= 0 else ""
         out_dir = self.out_var.get()
         sgb, egb, rev = self.start_gb.get(), self.end_gb.get(), self.rev_var.get()
         self.stop_ev.clear()
@@ -1724,10 +1857,32 @@ class ForensicGUI:
                     run_fs_inspect(dev, "Cybersecurity", log_fn)
                 elif mode == "carve":
                     run_carve(dev, out_dir, sgb, egb, rev, log_fn, prog_fn, self.stop_ev)
+                elif mode == "turbo" and fts:
+                    fts.turbo_scan_and_hunt(dev, out_dir, sgb, egb, log_fn, prog_fn, self.stop_ev)
+                elif mode == "scan-all":
+                    run_scan_all_external(out_dir, rev, log_fn, prog_fn, self.stop_ev)
                 elif mode == "verify":
                     run_verify(out_dir, log_fn)
+                elif mode == "organize" and fea:
+                    fea.batch_rename_with_metadata(out_dir, _resolve_carved_meta, log_fn)
+                    fea.dedup_existing_folder(out_dir, log_fn)
+                elif mode == "image" and feb:
+                    feb.acquire_forensic_dd_image(dev, out_dir, egb, log_fn)
                 elif mode == "mem":
                     run_memory_triage(dev, out_dir, sgb, egb, log_fn, self.stop_ev)
+                elif mode == "sanitize" and fsz:
+                    fsz.sanitize_device_nist800_88(
+                        dev, size_gb=egb, passes=self.wipe_passes_var.get(),
+                        mode=self.wipe_mode_var.get(), confirm_token=self.wipe_confirm_var.get(), log_fn=log_fn
+                    )
+                elif mode == "audit":
+                    tools = ["vol", "vol3", "fls", "photorec", "smartctl", "adb", "john", "hashcat", "winpmem.exe", "pyinstaller"]
+                    avail = {t: bool(shutil.which(t)) for t in tools}
+                    mods = {"deep_engines": bool(fde), "live_os": bool(flo), "extra_carvers": bool(fec), "bridges": bool(feb),
+                            "evidence": bool(fea), "adv_dfir": bool(fad), "integrations": bool(fit), "container": bool(fce),
+                            "mobile": bool(fmc), "turbo": bool(fts), "redteam_leads": bool(frl), "sanitizer": bool(fsz)}
+                    log_fn(f"Internal Modules (12/12): {mods}")
+                    log_fn(f"External DFIR Tools on PATH: {avail}")
             except Exception:
                 self.q.put(("log", traceback.format_exc()))
 
@@ -1737,14 +1892,16 @@ class ForensicGUI:
         while not self.q.empty():
             kind, val = self.q.get_nowait()
             if kind == "log":
-                self.log_box.insert("end", val + "\n")
+                s = str(val)
+                tag = "ERR" if ("ERROR" in s or "FAIL" in s or "BLOCKED" in s) else "OK" if ("DONE" in s or "COMPLETE" in s or "PASSED" in s) else "INFO" if s.startswith("[") else None
+                self.log_box.insert("end", s + "\n", tag)
                 self.log_box.see("end")
             elif kind == "prog":
                 p, c = val
                 self.pbar["value"] = p
                 self.stats_var.set(
-                    f"TAR: {c['tar']} | JPG: {c['jpg']} | PNG: {c['png']} | PDF: {c['pdf']} | "
-                    f"OFFICE/ZIP: {c['zip']} | GZ: {c['gz']} | EXE: {c['exe']} | TXT: {c['txt']} | Media: {c['media']}"
+                    f"TAR: {c.get('tar',0)} | JPG: {c.get('jpg',0)} | PNG: {c.get('png',0)} | PDF: {c.get('pdf',0)} | "
+                    f"OFFICE/ZIP: {c.get('zip',0)} | GZ: {c.get('gz',0)} | EXE: {c.get('exe',0)} | TXT: {c.get('txt',0)} | MEDIA: {c.get('media',0)}"
                 )
         self.root.after(150, self._poll_queue)
 
