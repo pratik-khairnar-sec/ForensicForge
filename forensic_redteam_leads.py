@@ -1,4 +1,4 @@
-r"""
+ """
 ForensicForge Red Team & DFIR Lead Intelligence Vault
 60+ Real Cloud, AI/LLM, SaaS, Payment, CI/CD, and Offensive Artifact Lead Patterns
 with Severity Classification (CRITICAL / HIGH / MEDIUM) & JSON/Markdown Export.

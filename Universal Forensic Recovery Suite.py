@@ -1,4 +1,4 @@
-r"""
+r""
 Universal Forensic Recovery Suite — Kali Linux & Windows Edition
 Location: C:\Users\prati\Documents\Memory Forensics\Universal Forensic Recovery Suite.py
 
@@ -1227,100 +1227,158 @@ WEB_HTML = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
-<title>ForensicForge v1.0 // pratikkhairnarsec APEX Red Team UI</title>
+<title>ForensicForge v1.0 // APEX Red Team DFIR Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
-  :root{--bg:#06080d;--bg2:#0b0f17;--card:rgba(16,22,34,.88);--border:rgba(239,68,68,.24);--crimson:#ef4444;--cyan:#00f0ff;--emerald:#10b981;--amber:#f59e0b;--text:#f1f5f9;--muted:#94a3b8}
-  *{box-sizing:border-box;font-family:'Outfit','Segoe UI',system-ui,sans-serif}
-  body{margin:0;background:radial-gradient(circle at top right,rgba(239,68,68,.12),transparent 40%),var(--bg);color:var(--text);padding:22px}
-  .top{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:14px;margin-bottom:18px}
-  .brand{font-size:21px;font-weight:800;color:var(--crimson);letter-spacing:.8px;text-shadow:0 0 18px rgba(239,68,68,.35)}
-  .sub{font-size:11px;color:var(--cyan);font-family:'JetBrains Mono',Consolas,monospace}
-  .badge{padding:6px 14px;border-radius:999px;font-size:12px;font-weight:700;background:var(--card);border:1px solid var(--border)}
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
-  .card{background:var(--card);backdrop-filter:blur(12px);border:1px solid var(--border);border-radius:14px;padding:18px;box-shadow:0 8px 32px rgba(0,0,0,.5)}
-  label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
-  select,input{width:100%;padding:9px 11px;border-radius:8px;border:1px solid rgba(255,255,255,.1);background:var(--bg2);color:var(--text);margin-bottom:10px}
-  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-  button{border:0;border-radius:8px;padding:10px 15px;font-weight:700;cursor:pointer;color:#fff;transition:transform .12s,box-shadow .12s}
-  button:hover{transform:translateY(-1px);box-shadow:0 0 16px rgba(239,68,68,.35)}
-  .b-green{background:linear-gradient(135deg,#dc2626,#991b1b)}.b-blue{background:#182234;border:1px solid rgba(0,240,255,.35);color:var(--cyan)}.b-purple{background:#1e1b4b;border:1px solid rgba(139,92,246,.4)}.b-pink{background:#4c0519;border:1px solid #ef4444}.b-orange{background:#431407;border:1px solid #f59e0b}.b-red{background:#450a0a;border:1px solid #ef4444}
-  .stats{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin:14px 0}
-  .stat{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px;text-align:center}
-  .stat span{font-size:11px;color:var(--muted);letter-spacing:1px}
-  .stat b{display:block;font-size:22px;color:var(--crimson);font-family:'JetBrains Mono',Consolas,monospace}
-  .bar-wrap{height:12px;background:var(--bg2);border-radius:999px;overflow:hidden;margin:12px 0;border:1px solid rgba(255,255,255,.06)}
+  :root{--bg:#05060a;--bg2:#0a0d14;--panel:rgba(15,19,29,.92);--border:rgba(239,68,68,.22);--red:#ef4444;--red2:#991b1b;--cyan:#00f0ff;--amber:#f59e0b;--green:#10b981;--text:#f8fafc;--muted:#94a3b8}
+  *{box-sizing:border-box;margin:0;padding:0;font-family:'Outfit','Segoe UI',sans-serif}
+  body{background:radial-gradient(circle at 85% 10%,rgba(239,68,68,.14),transparent 38%),var(--bg);color:var(--text);display:flex;min-height:100vh}
+  .sidebar{width:255px;background:var(--bg2);border-right:1px solid var(--border);padding:20px 14px;display:flex;flex-direction:column;gap:8px;flex-shrink:0}
+  .logo{font-size:19px;font-weight:800;color:var(--red);letter-spacing:1px;text-shadow:0 0 18px rgba(239,68,68,.4)}
+  .logo-sub{font-size:11px;color:var(--cyan);font-family:'JetBrains Mono',monospace;margin-bottom:14px}
+  .nav-btn{background:transparent;border:1px solid transparent;color:var(--muted);padding:11px 14px;border-radius:10px;text-align:left;font-weight:600;cursor:pointer;font-size:13px;transition:.15s}
+  .nav-btn:hover,.nav-btn.active{background:rgba(239,68,68,.12);border-color:var(--border);color:#fff}
+  .nav-btn.active{border-left:3px solid var(--red);color:var(--red)}
+  .side-foot{margin-top:auto;font-size:11px;color:var(--muted);border-top:1px solid rgba(255,255,255,.06);padding-top:12px;font-family:'JetBrains Mono',monospace}
+  .main{flex:1;padding:22px 26px;overflow:auto}
+  .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+  .pill{padding:6px 14px;border-radius:999px;font-size:12px;font-weight:700;background:var(--panel);border:1px solid var(--border)}
+  .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:18px}
+  .kpi{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px;position:relative;overflow:hidden}
+  .kpi::after{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--red),transparent)}
+  .kpi span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px}
+  .kpi b{display:block;font-size:24px;margin-top:4px;color:#fff;font-family:'JetBrains Mono',monospace}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+  .grid2{display:grid;grid-template-columns:1.1fr .9fr;gap:16px}
+  label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+  select,input{width:100%;padding:10px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.1);background:var(--bg);color:#fff;margin-bottom:10px;font-size:13px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .btn{border:0;border-radius:8px;padding:10px 16px;font-weight:700;cursor:pointer;color:#fff;font-size:13px;transition:.15s}
+  .btn:hover{transform:translateY(-1px);box-shadow:0 0 18px rgba(239,68,68,.35)}
+  .btn-primary{background:linear-gradient(135deg,#ef4444,#991b1b)}
+  .btn-sec{background:#151b28;border:1px solid rgba(255,255,255,.12)}
+  .btn-cyan{background:#0b2530;border:1px solid rgba(0,240,255,.4);color:var(--cyan)}
+  .btn-stop{background:#450a0a;border:1px solid var(--red)}
+  .sw-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 12px}
+  .sw{display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid rgba(255,255,255,.08);padding:8px 10px;border-radius:8px;font-size:12px;cursor:pointer}
+  .sw input{width:auto;margin:0;accent-color:var(--red)}
+  .bar-wrap{height:10px;background:var(--bg);border-radius:999px;overflow:hidden;margin:12px 0;border:1px solid rgba(255,255,255,.08)}
   .bar{height:100%;width:0%;background:linear-gradient(90deg,#991b1b,#ef4444,#f59e0b);transition:width .3s}
-  pre{background:#04060a;border:1px solid var(--border);border-radius:10px;padding:14px;height:280px;overflow:auto;color:#fca5a5;font-family:'JetBrains Mono',Consolas,monospace;font-size:12px;line-height:1.45}
+  pre{background:#030407;border:1px solid var(--border);border-radius:10px;padding:14px;height:360px;overflow:auto;color:#fca5a5;font-family:'JetBrains Mono',monospace;font-size:12px;line-height:1.5}
+  .tab{display:none}.tab.active{display:block}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th,td{padding:9px 10px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left}
+  th{color:var(--red);text-transform:uppercase;font-size:11px}
+  tr:hover{background:rgba(239,68,68,.08);cursor:pointer}
+  .sev-CRITICAL{color:#ef4444;font-weight:800}.sev-HIGH{color:#f59e0b;font-weight:700}.sev-MEDIUM{color:#00f0ff}
 </style>
 </head>
 <body>
-  <div class="top">
-    <div>
-      <div class="brand">⚔️ FORENSICFORGE // APEX RED TEAM DFIR SUITE</div>
-      <div class="sub">Author: @pratikkhairnarsec | 136 Signatures + 38 Leads | Windows &amp; Kali Linux</div>
+  <aside class="sidebar">
+    <div class="logo">⚔️ FORENSICFORGE</div>
+    <div class="logo-sub">APEX RED TEAM DFIR v1.0</div>
+    <button class="nav-btn active" onclick="showTab('mission',this)">01 // Mission Control</button>
+    <button class="nav-btn" onclick="showTab('console',this)">02 // Live Terminal</button>
+    <button class="nav-btn" onclick="showTab('evidence',this);loadFiles()">03 // Evidence Vault</button>
+    <button class="nav-btn" onclick="showTab('leads',this);loadLeads()">04 // Red Team Leads</button>
+    <div class="side-foot">
+      Author: @pratikkhairnarsec<br/>
+      136 C-Regex Signatures<br/>
+      74 Red Team Lead Rules
     </div>
-    <div class="badge" id="adminBadge">Checking Admin...</div>
-  </div>
-  <div class="grid">
-    <div class="card">
-      <label>Target Drive / Block Device / Image</label>
-      <select id="device"></select>
-      <label>Output Folder</label>
-      <input id="out" value="C:\Users\prati\Documents\Recovered_Forensics_Output"/>
-      <div class="row">
-        <div style="flex:1"><label>Start GB</label><input id="sgb" type="number" value="0"/></div>
-        <div style="flex:1"><label>End GB</label><input id="egb" type="number" value="120"/></div>
-        <label style="display:flex;align-items:center;gap:6px;margin-top:14px"><input id="rev" type="checkbox" style="width:auto;margin:0"/> Reverse (End→Start)</label>
-      </div>
-      <div class="row">
-        <div style="flex:1"><label>Custom YARA Folder (Optional)</label><input id="yar" placeholder="C:\rules\yara"/></div>
-        <div style="flex:1"><label>VirusTotal API Key (Optional)</label><input id="vtk" type="password" placeholder="VT_API_KEY"/></div>
-      </div>
-      <div class="row" style="font-size:12px;margin-top:4px">
-        <label style="display:flex;align-items:center;gap:4px"><input id="o_fs" type="checkbox" checked style="width:auto;margin:0"/> FS/MFT (Y/N)</label>
-        <label style="display:flex;align-items:center;gap:4px"><input id="o_undel" type="checkbox" checked style="width:auto;margin:0"/> Undelete (Y/N)</label>
-        <label style="display:flex;align-items:center;gap:4px"><input id="o_ent" type="checkbox" checked style="width:auto;margin:0"/> Entropy/LUKS (Y/N)</label>
-        <label style="display:flex;align-items:center;gap:4px"><input id="o_carve" type="checkbox" checked style="width:auto;margin:0"/> 15-Carver (Y/N)</label>
-        <label style="display:flex;align-items:center;gap:4px"><input id="o_ioc" type="checkbox" checked style="width:auto;margin:0"/> IOC/YARA (Y/N)</label>
-        <label style="display:flex;align-items:center;gap:4px"><input id="o_ver" type="checkbox" checked style="width:auto;margin:0"/> Verify+HTML (Y/N)</label>
-      </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div style="font-size:14px;color:var(--muted)">Target Engine: <b style="color:#fff">Windows &amp; Kali Linux Raw Block / MTP / ADB</b></div>
+      <div class="pill" id="adminBadge">Checking Privileges...</div>
     </div>
-    <div class="card">
-      <label>Forensic Operations</label>
-      <div class="row" style="margin-top:8px">
-        <button class="b-green" onclick="start('full')">ONE-CLICK FULL RECOVERY</button>
-        <button class="b-red" onclick="start('turbo')">TURBO 52-SIG + 20-LEADS</button>
-        <button class="b-red" onclick="start('scan-all')">SCAN ALL DRIVES</button>
-        <button class="b-blue" onclick="start('probe')">Probe Drive</button>
-        <button class="b-purple" onclick="start('fs')">FS / MFT</button>
-        <button class="b-pink" onclick="start('mem')">Mem / IOC Triage</button>
-        <button class="b-orange" onclick="start('verify')">Verify &amp; Sort</button>
-        <button class="b-blue" onclick="start('organize')">Rename by Meta/Date</button>
-        <button class="b-purple" onclick="start('image')">Create .dd Image</button>
-        <button class="b-red" onclick="fetch('/api/stop',{method:'POST'})">STOP</button>
+
+    <div class="kpis" id="stats"></div>
+
+    <section id="tab-mission" class="tab active">
+      <div class="grid2">
+        <div class="card">
+          <label>Target Disk / Partition / Mobile (MTP/ADB) / .img</label>
+          <div class="row"><select id="device" style="flex:1"></select><button class="btn btn-sec" onclick="loadDrives()">Refresh</button></div>
+          <label>Evidence Output Directory</label>
+          <input id="out" value="C:\Users\prati\Documents\Recovered_Forensics_Output"/>
+          <div class="row">
+            <div style="flex:1"><label>Start GB</label><input id="sgb" type="number" value="0"/></div>
+            <div style="flex:1"><label>End GB</label><input id="egb" type="number" value="120"/></div>
+            <div style="flex:1"><label>Custom YARA Dir</label><input id="yar" placeholder="Optional .yar folder"/></div>
+            <div style="flex:1"><label>VirusTotal Key</label><input id="vtk" type="password" placeholder="Optional VT_API_KEY"/></div>
+          </div>
+        </div>
+        <div class="card">
+          <label>Pipeline Stage Switches [Y/N]</label>
+          <div class="sw-grid">
+            <label class="sw"><input id="o_fs" type="checkbox" checked/> FS / MFT</label>
+            <label class="sw"><input id="o_undel" type="checkbox" checked/> Undelete</label>
+            <label class="sw"><input id="o_ent" type="checkbox" checked/> Entropy/LUKS</label>
+            <label class="sw"><input id="o_carve" type="checkbox" checked/> 30+ Carver</label>
+            <label class="sw"><input id="o_ioc" type="checkbox" checked/> IOC / YARA</label>
+            <label class="sw"><input id="o_ver" type="checkbox" checked/> Verify+HTML</label>
+            <label class="sw"><input id="rev" type="checkbox"/> Reverse Scan</label>
+          </div>
+          <div class="row">
+            <button class="btn btn-primary" onclick="start('full')">ONE-CLICK FULL RECOVERY</button>
+            <button class="btn btn-cyan" onclick="start('turbo')">TURBO 136-SIG + 74-LEADS</button>
+            <button class="btn btn-sec" onclick="start('scan-all')">SCAN ALL DRIVES</button>
+            <button class="btn btn-sec" onclick="start('probe')">Probe</button>
+            <button class="btn btn-sec" onclick="start('fs')">FS/MFT</button>
+            <button class="btn btn-sec" onclick="start('mem')">Mem/IOC</button>
+            <button class="btn btn-sec" onclick="start('image')">.dd Image</button>
+            <button class="btn btn-sec" onclick="start('organize')">Rename Meta/Date</button>
+            <button class="btn btn-stop" onclick="fetch('/api/stop',{method:'POST'})">ABORT</button>
+          </div>
+          <div class="bar-wrap"><div class="bar" id="pbar"></div></div>
+          <div id="statusTxt" style="font-size:12px;color:var(--cyan);font-family:'JetBrains Mono',monospace">STATUS: IDLE</div>
+        </div>
       </div>
-      <div class="bar-wrap"><div class="bar" id="pbar"></div></div>
-      <div id="statusTxt" style="font-size:12px;color:var(--muted)">Idle</div>
-    </div>
-  </div>
-  <div class="stats" id="stats"></div>
-  <pre id="logs"></pre>
-  <div class="card" style="margin-top:14px">
-    <div class="row" style="justify-content:space-between">
-      <label style="margin:0;font-weight:700;color:var(--cyan)">RECOVERED EVIDENCE &amp; REPORTS BROWSER</label>
-      <button class="b-blue" onclick="loadFiles()">Refresh Evidence List</button>
-    </div>
-    <div id="flist" style="max-height:180px;overflow:auto;margin-top:8px;font-size:12px"></div>
-    <img id="iprev" style="max-width:420px;max-height:280px;margin-top:8px;display:none;border:1px solid #ef4444;border-radius:8px"/>
-    <pre id="fprev" style="height:180px;margin-top:8px;display:none"></pre>
-  </div>
+    </section>
+
+    <section id="tab-console" class="tab">
+      <div class="card"><label>Live Forensic Telemetry Stream</label><pre id="logs"></pre></div>
+    </section>
+
+    <section id="tab-evidence" class="tab">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <label style="margin:0;color:var(--cyan);font-weight:700">RECOVERED ARTIFACTS &amp; REPORTS</label>
+          <button class="btn btn-cyan" onclick="loadFiles()">Refresh Vault</button>
+        </div>
+        <div style="max-height:240px;overflow:auto"><table><thead><tr><th>File</th><th>Size</th></tr></thead><tbody id="flist"></tbody></table></div>
+        <img id="iprev" style="max-width:460px;max-height:300px;margin-top:12px;display:none;border:1px solid var(--red);border-radius:10px"/>
+        <pre id="fprev" style="height:220px;margin-top:12px;display:none"></pre>
+      </div>
+    </section>
+
+    <section id="tab-leads" class="tab">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <label style="margin:0;color:var(--red);font-weight:700">RED TEAM CREDENTIAL &amp; IOC LEADS</label>
+          <button class="btn btn-primary" onclick="loadLeads()">Reload Leads</button>
+        </div>
+        <div style="max-height:420px;overflow:auto"><table><thead><tr><th>Severity</th><th>Rule</th><th>File</th><th>Match</th></tr></thead><tbody id="leadsTbl"></tbody></table></div>
+      </div>
+    </section>
+  </main>
+
 <script>
+function showTab(id, btn){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('tab-'+id).classList.add('active');
+  btn.classList.add('active');
+}
 async function loadDrives(){
   const r = await (await fetch('/api/drives')).json();
-  document.getElementById('adminBadge').textContent = r.admin ? 'ADMIN / ROOT: ACTIVE' : 'STANDARD USER (Run as Admin/sudo)';
-  document.getElementById('adminBadge').style.color = r.admin ? '#22c55e' : '#f59e0b';
-  const sel = document.getElementById('device');
-  sel.innerHTML = '';
+  const ab = document.getElementById('adminBadge');
+  ab.textContent = r.admin ? 'PRIVILEGE: ADMIN / ROOT' : 'STANDARD USER (Elevate for Raw Disk)';
+  ab.style.color = r.admin ? '#10b981' : '#f59e0b';
+  const sel = document.getElementById('device'); sel.innerHTML = '';
   r.drives.forEach(d=>{ const o=document.createElement('option'); o.value=d.device; o.textContent=d.label; o.dataset.gb=d.size_gb; sel.appendChild(o); });
   if(r.drives.length) document.getElementById('egb').value = r.drives[0].size_gb;
   sel.onchange = ()=>{ const opt=sel.options[sel.selectedIndex]; if(opt) document.getElementById('egb').value=opt.dataset.gb; };
@@ -1341,15 +1399,14 @@ async function start(mode){
 async function poll(){
   const s = await (await fetch('/api/status')).json();
   document.getElementById('pbar').style.width = s.pct + '%';
-  document.getElementById('statusTxt').textContent = (s.running ? 'RUNNING: ' : 'IDLE: ') + s.pct.toFixed(1) + '%';
+  document.getElementById('statusTxt').textContent = (s.running ? 'ACTIVE: ' : 'IDLE: ') + s.pct.toFixed(1) + '%';
   document.getElementById('logs').textContent = s.logs.join('\n');
   const keys = ['tar','jpg','pdf','zip','gz','exe'];
-  document.getElementById('stats').innerHTML = keys.map(k=>`<div class="stat"><span>${k.toUpperCase()}</span><b>${s.counts[k]||0}</b></div>`).join('');
+  document.getElementById('stats').innerHTML = keys.map(k=>`<div class="kpi"><span>${k}</span><b>${s.counts[k]||0}</b></div>`).join('');
 }
-loadDrives(); setInterval(poll, 1000);
 async function loadFiles(){
   const r = await (await fetch('/api/files?out=' + encodeURIComponent(document.getElementById('out').value))).json();
-  document.getElementById('flist').innerHTML = r.files.map(f=>`<div style="padding:3px 0;border-bottom:1px solid #3b111c;cursor:pointer" onclick="previewFile('${encodeURIComponent(f.name)}')"><b>${f.name}</b> (${(f.size/1024).toFixed(1)} KB)</div>`).join('') || 'No files yet.';
+  document.getElementById('flist').innerHTML = r.files.map(f=>`<tr onclick="previewFile('${encodeURIComponent(f.name)}')"><td>${f.name}</td><td>${(f.size/1024).toFixed(1)} KB</td></tr>`).join('') || '<tr><td colspan="2">No artifacts yet.</td></tr>';
 }
 async function previewFile(n){
   const el = document.getElementById('fprev'), img = document.getElementById('iprev');
@@ -1362,6 +1419,11 @@ async function previewFile(n){
     el.textContent = await (await fetch(url)).text();
   }
 }
+async function loadLeads(){
+  const r = await (await fetch('/api/leads?out=' + encodeURIComponent(document.getElementById('out').value))).json();
+  document.getElementById('leadsTbl').innerHTML = r.leads.map(l=>`<tr><td class="sev-${l.severity}">${l.severity}</td><td>${l.type}</td><td>${l.file}</td><td><code>${l.match}</code></td></tr>`).join('') || '<tr><td colspan="4">No leads report yet.</td></tr>';
+}
+loadDrives(); setInterval(poll, 1000);
 </script>
 </body>
 </html>"""
@@ -1399,6 +1461,16 @@ def run_web_ui(port=8787):
                 self._json({"admin": is_admin(), "drives": list_all_drives()})
             elif self.path == "/api/status":
                 self._json({"running": state["running"], "pct": state["pct"], "counts": state["counts"], "logs": state["logs"]})
+            elif self.path.startswith("/api/leads"):
+                from urllib.parse import urlparse, parse_qs
+                qs = parse_qs(urlparse(self.path).query)
+                out_d = qs.get("out", [r"C:\Users\prati\Documents\Recovered_Forensics_Output"])[0]
+                lp = os.path.join(out_d, "Forensic_RedTeam_Leads_Report.json")
+                leads = []
+                if os.path.isfile(lp):
+                    with open(lp, "r", encoding="utf-8") as f:
+                        leads = json.load(f)
+                self._json({"leads": leads})
             elif self.path.startswith("/api/files"):
                 from urllib.parse import urlparse, parse_qs
                 qs = parse_qs(urlparse(self.path).query)
