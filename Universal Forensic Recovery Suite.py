@@ -1014,7 +1014,7 @@ def run_carve(device, out_dir, start_gb, end_gb, reverse=False, log_fn=print, pr
                             for m in pat.findall(data):
                                 iocs[k].add(m.decode("utf-8", errors="ignore"))
 
-                done_gb += 2
+            done_gb += 2
             pct = min(100.0, done_gb * 100.0 / total_gb)
             el = max(0.1, time.time() - t0)
             mbps = (done_gb * 1024.0) / el
