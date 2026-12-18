@@ -1664,8 +1664,8 @@ class ForensicGUI:
         self._poll_queue()
 
     def _log_banner(self):
-        self.log("[OK] ForensicForge v2.0 APEX initialized (12/12 DFIR Engines Ready).")
-        self.log("[INFO] 1) Select Target Media or Mount .IMG/.DD  2) Pick Output Vault  3) Click an Action above.")
+        self.q.put(("log", "[OK] ForensicForge v2.0 APEX initialized (12/12 DFIR Engines Ready)."))
+        self.q.put(("log", "[INFO] 1) Select Target Media or Mount .IMG/.DD  2) Pick Output Vault  3) Click an Action above."))
 
     def _open_path(self, path):
         if not os.path.exists(path):
