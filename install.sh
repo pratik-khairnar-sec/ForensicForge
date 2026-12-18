@@ -3,7 +3,7 @@ set -euo pipefail
 
 echo "[*] Installing Kali Linux dependencies for ForensicForge..."
 sudo apt-get update -y
-sudo apt-get install -y python3 python3-tk python3-pip sleuthkit smartmontools android-tools-adb util-linux
+sudo apt-get install -y python3 python3-tk python3-pip sleuthkit smartmontools android-tools-adb testdisk util-linux
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 sudo mkdir -p /opt/forensicforge
