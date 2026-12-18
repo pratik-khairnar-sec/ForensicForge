@@ -2325,14 +2325,15 @@ def run_kali_tui():
                     run_fs_inspect(dev, kw, log_fn=print)
                 if do_probe and not _run_op("probe"):
                     run_probe(dev, end_gb, log_fn=print)
-                if do_undel:
+                if do_undel and not _run_op("undelete"):
                     print(f"\n  {C}[*] Running Deleted Record Undelete...{RST}")
+                    u_ntfs = run_ntfs_undelete(dev, out_dir, keyword="", log_fn=print)
+                    u_exfat = fde.undelete_exfat_entries(dev, out_dir, print) if fde else 0
+                    u_fat32 = fde.undelete_fat32_entries(dev, out_dir, print) if fde else 0
+                    print(f"Undeleted intact records: NTFS={u_ntfs}, exFAT={u_exfat}, FAT32={u_fat32}")
+                if do_ent and not _run_op("entropy"):
                     if fde:
-                        fde.undelete_ntfs_records(dev, out_dir, print)
-                        fde.undelete_exfat_entries(dev, out_dir, print)
-                        fde.undelete_fat32_entries(dev, out_dir, print)
-                if do_ent and fde:
-                    fde.scan_entropy_and_containers(dev, out_dir, end_gb, print)
+                        fde.detect_encrypted_containers(dev, end_gb, print)
                 if do_carve and not _run_op("carve"):
                     run_carve(dev, out_dir, start_gb, end_gb, reverse, log_fn=print)
                 if do_turbo and fts and not _run_op("turbo"):
@@ -2371,7 +2372,7 @@ def main():
     ap.add_argument("--gui", action="store_true", help="Launch Desktop GUI")
     ap.add_argument("--tui", action="store_true", help="Launch Interactive Kali Terminal UI")
     ap.add_argument("--device", default=r"\\.\F:" if IS_WIN else "/dev/sda")
-    ap.add_argument("--mode", choices=["drives", "full", "scan-all", "probe", "fs", "carve", "verify", "mem", "web", "organize", "image", "turbo", "sanitize", "audit"], required=False)
+    ap.add_argument("--mode", choices=["drives", "full", "scan-all", "probe", "fs", "undelete", "entropy", "carve", "verify", "mem", "web", "organize", "image", "turbo", "sanitize", "audit"], required=False)
     ap.add_argument("--port", type=int, default=8787)
     ap.add_argument("--out", default=DEFAULT_OUT_DIR)
     ap.add_argument("--start-gb", type=int, default=0)
@@ -2419,6 +2420,13 @@ def main():
         run_probe(args.device, args.end_gb, log_fn=_log)
     elif args.mode == "fs":
         run_fs_inspect(args.device, args.keyword, log_fn=_log)
+    elif args.mode == "undelete":
+        u_ntfs = run_ntfs_undelete(args.device, args.out, keyword="", log_fn=_log)
+        u_exfat = fde.undelete_exfat_entries(args.device, args.out, _log) if fde else 0
+        u_fat32 = fde.undelete_fat32_entries(args.device, args.out, _log) if fde else 0
+        _log(f"Undeleted intact records: NTFS={u_ntfs}, exFAT={u_exfat}, FAT32={u_fat32}")
+    elif args.mode == "entropy" and fde:
+        fde.detect_encrypted_containers(args.device, args.end_gb, _log)
     elif args.mode == "carve":
         run_carve(args.device, args.out, args.start_gb, args.end_gb, args.reverse, log_fn=_log)
     elif args.mode == "verify":
