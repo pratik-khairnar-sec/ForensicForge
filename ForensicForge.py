@@ -1469,7 +1469,7 @@ WEB_HTML = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
-<title>ForensicForge v1.0 // APEX Red Team DFIR Console</title>
+<title>ForensicForge v2.0 — Digital Forensics & Raw Recovery</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -1519,7 +1519,7 @@ WEB_HTML = r"""<!DOCTYPE html>
 <body>
   <aside class="sidebar">
     <div class="logo">⚔️ FORENSICFORGE</div>
-    <div class="logo-sub">APEX RED TEAM DFIR v1.0</div>
+    <div class="logo-sub">DIGITAL FORENSICS &amp; RECOVERY v2.0</div>
     <button class="nav-btn active" onclick="showTab('mission',this)">01 // Mission Control</button>
     <button class="nav-btn" onclick="showTab('console',this)">02 // Live Terminal</button>
     <button class="nav-btn" onclick="showTab('evidence',this);loadFiles()">03 // Evidence Vault</button>
@@ -1812,7 +1812,7 @@ def run_web_ui(port=8787):
 class ForensicGUI:
     def __init__(self, root):
         self.root = root
-        self.root.title("FORENSICFORGE v2.0 APEX — KALI & WINDOWS DFIR COMMAND CENTER")
+        self.root.title("ForensicForge v2.0 — Digital Forensics & Raw Recovery")
         self.root.geometry("1260x820")
         self.root.minsize(1100, 720)
         self.root.configure(bg="#09090b")
@@ -1830,7 +1830,7 @@ class ForensicGUI:
         self._poll_queue()
 
     def _log_banner(self):
-        self.q.put(("log", "[OK] ForensicForge v2.0 APEX initialized (12/12 DFIR Engines Ready)."))
+        self.q.put(("log", "[OK] ForensicForge v2.0 initialized (12/12 Engines Ready)."))
         self.q.put(("log", "[INFO] 1) Select Target Media or Mount .IMG/.DD  2) Pick Output Vault  3) Click an Action above."))
 
     def _open_path(self, path):
@@ -1871,7 +1871,7 @@ class ForensicGUI:
         hdr = tk.Frame(self.root, bg="#111116", pady=10, padx=16, highlightthickness=1, highlightbackground="#27272a")
         hdr.pack(fill="x")
         tk.Label(hdr, text="FORENSICFORGE v2.0", font=("Consolas", 15, "bold"), fg="#ef4444", bg="#111116").pack(side="left")
-        tk.Label(hdr, text="  APEX DFIR & RAW RECOVERY SUITE", font=("Segoe UI", 10, "bold"), fg="#e4e4e7", bg="#111116").pack(side="left")
+        tk.Label(hdr, text="  DIGITAL FORENSICS & RAW RECOVERY", font=("Segoe UI", 10, "bold"), fg="#e4e4e7", bg="#111116").pack(side="left")
 
         plat_lbl = f"OS: {'WINDOWS' if IS_WIN else 'KALI / LINUX'} | 12/12 ENGINES"
         tk.Label(hdr, text=plat_lbl, bg="#18181b", fg="#10b981", font=("Consolas", 9, "bold"), padx=10, pady=4).pack(side="right", padx=6)
@@ -2041,7 +2041,7 @@ class ForensicGUI:
         sbar.pack(fill="x", side="bottom")
         tk.Label(sbar, text="Shortcuts: [F5] Refresh Drives   |   [Ctrl+L] Clear Console   |   [Esc] Stop Scan",
                  fg="#71717a", bg="#111116", font=("Consolas", 8)).pack(side="left")
-        tk.Label(sbar, text="FORENSICFORGE v2.0.0 APEX", fg="#ef4444", bg="#111116", font=("Consolas", 8, "bold")).pack(side="right")
+        tk.Label(sbar, text="ForensicForge v2.0", fg="#38bdf8", bg="#111116", font=("Consolas", 8, "bold")).pack(side="right")
 
     def pick_image(self):
         img = filedialog.askopenfilename(title="Select Disk Image", filetypes=[("Disk Images", "*.img *.dd *.raw *.bin"), ("All Files", "*.*")])
@@ -2145,23 +2145,23 @@ class ForensicGUI:
 
 
 def print_cli_banner():
-    R = "\033[38;5;196m"
-    O = "\033[38;5;208m"
-    Y = "\033[38;5;220m"
-    C = "\033[38;5;51m"
-    G = "\033[38;5;46m"
-    W = "\033[97m"
+    I = "\033[38;5;141m"
+    C = "\033[38;5;81m"
+    G = "\033[38;5;114m"
+    P = "\033[38;5;216m"
+    D = "\033[38;5;244m"
+    W = "\033[38;5;255m"
     B = "\033[1m"
     RST = "\033[0m"
     print(f"""
-{R}{B}    ______                          _      {C}______                    {RST}
-{R}{B}   / ____/___  ________  ____  _____(_)____{C}/ ____/___  _________ ____ {RST}
-{O}{B}  / /_  / __ \\/ ___/ _ \\/ __ \\/ ___/ / ___/{C}/ /_  / __ \\/ ___/ __ `/ _ \\{RST}
-{Y}{B} / __/ / /_/ / /  /  __/ / / (__  ) / /___{C}/ __/ / /_/ / /  / /_/ /  __/{RST}
-{Y}{B}/_/    \\____/_/   \\___/_/ /_/____/_/\\___/{C}/_/    \\____/_/   \\__, /\\___/ {RST}
+{I}{B}    ______                          _      {C}______                    {RST}
+{I}{B}   / ____/___  ________  ____  _____(_)____{C}/ ____/___  _________ ____ {RST}
+{I}{B}  / /_  / __ \\/ ___/ _ \\/ __ \\/ ___/ / ___/{C}/ /_  / __ \\/ ___/ __ `/ _ \\{RST}
+{C}{B} / __/ / /_/ / /  /  __/ / / (__  ) / /___{C}/ __/ / /_/ / /  / /_/ /  __/{RST}
+{C}{B}/_/    \\____/_/   \\___/_/ /_/____/_/\\___/{C}/_/    \\____/_/   \\__, /\\___/ {RST}
 {C}{B}                                                         /____/       {RST}
-  {W}{B}ForensicForge v2.0.0{RST} {R}—{RST} {G}{B}APEX Red Team DFIR & Raw Recovery Suite{RST}
-  {C}Author:{RST} {Y}@pratikkhairnarsec{RST} | {G}136 Signatures + 74 Leads{RST} | {W}Windows & Kali{RST}
+  {W}{B}ForensicForge v2.0{RST}  {D}·{RST}  {G}Digital Forensics & Raw Data Recovery{RST}
+  {D}Author:{RST} {P}@pratikkhairnarsec{RST}  {D}·{RST}  {C}136 Signatures{RST}  {D}·{RST}  {W}Windows & Kali{RST}
 """)
 
 
@@ -2189,58 +2189,56 @@ def _wsl_bridge_if_needed(dev, mode_name, out_dir, start_gb=0, end_gb=120, rever
 
 
 def run_kali_tui():
-    R = "\033[38;5;196m"
-    C = "\033[38;5;51m"
-    G = "\033[38;5;46m"
-    Y = "\033[38;5;220m"
-    M = "\033[38;5;201m"
-    W = "\033[97m"
+    R = "\033[38;5;203m"
+    C = "\033[38;5;81m"
+    G = "\033[38;5;114m"
+    Y = "\033[38;5;216m"
+    M = "\033[38;5;141m"
+    W = "\033[38;5;255m"
     D = "\033[38;5;244m"
     B = "\033[1m"
     RST = "\033[0m"
-    WBOX = 78
 
     def _vis_len(s):
         return len(re.sub(r"\033\[[0-9;]*m", "", s))
 
-    def _box(title, lines, bcol=C):
+    def _box(title, lines, bcol=M):
         import textwrap
         wrapped = []
         for ln in lines:
-            if _vis_len(ln) <= 84:
+            if _vis_len(ln) <= 82:
                 wrapped.append(ln)
             elif "\033[" not in ln:
-                wrapped.extend(textwrap.wrap(ln, width=82) or [""])
+                wrapped.extend(textwrap.wrap(ln, width=80) or [""])
             else:
-                # Split on comma for clean wrapped lists while keeping color
                 parts = ln.split(", ")
                 cur = parts[0]
                 for p in parts[1:]:
-                    if _vis_len(cur + ", " + p) <= 82:
+                    if _vis_len(cur + ", " + p) <= 80:
                         cur += ", " + p
                     else:
                         wrapped.append(cur + ",")
-                        cur = "         " + p
+                        cur = "          " + p
                 wrapped.append(cur)
         max_ln = max([_vis_len(ln) for ln in wrapped] + [_vis_len(title) + 4])
-        wbox = max(84, min(100, max_ln + 4))
+        wbox = max(84, min(100, max_ln + 6))
         inner = wbox - 2
         t_clean = f" {title} " if title else ""
         pad_top = max(0, inner - _vis_len(t_clean) - 2)
-        print(f"{bcol}╔══{t_clean}{'═' * pad_top}╗{RST}")
+        print(f"  {bcol}╭──{t_clean}{'─' * pad_top}╮{RST}")
         for ln in wrapped:
-            pad = max(0, inner - _vis_len(ln) - 1)
-            print(f"{bcol}║{RST} {ln}{' ' * pad}{bcol}║{RST}")
-        print(f"{bcol}╚{'═' * inner}╝{RST}")
+            pad = max(0, inner - _vis_len(ln) - 2)
+            print(f"  {bcol}│{RST}  {ln}{' ' * pad}{bcol}│{RST}")
+        print(f"  {bcol}╰{'─' * inner}╯{RST}")
 
-    priv = f"{G}{B}ROOT / ADMIN{RST}" if is_admin() else f"{Y}{B}STANDARD USER{RST} {D}(use sudo for raw /dev/sdX){RST}"
+    priv = f"{G}● Root / Admin{RST}" if is_admin() else f"{Y}● Standard User{RST} {D}(sudo for raw /dev/sdX){RST}"
     _box(
-        f"{R}{B}FORENSICFORGE v2.0 APEX{RST}",
+        f"{M}{B}ForensicForge v2.0{RST}",
         [
-            f"{W}{B}KALI & WINDOWS DFIR COMMAND CENTER{RST}   {D}|{RST}   {G}12/12 ENGINES ACTIVE{RST}",
-            f"{C}OS:{RST} {'Windows' if IS_WIN else 'Kali / Linux'}   {C}Privilege:{RST} {priv}",
+            f"{W}{B}Digital Forensics & Raw Data Recovery{RST}   {D}·{RST}   {G}✓ 12/12 Engines Ready{RST}",
+            f"{D}Environment:{RST} {C}{'Windows' if IS_WIN else 'Kali / Linux'}{RST}   {D}Privilege:{RST} {priv}",
         ],
-        bcol=R,
+        bcol=M,
     )
     print()
 
