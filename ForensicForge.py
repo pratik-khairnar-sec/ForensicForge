@@ -2313,117 +2313,106 @@ def run_kali_tui():
             confirm_wipe=kw.get("confirm_wipe", ""),
         )
 
+    def _yn(prompt, default_yes=True):
+        hint = f"{G}Y/n{RST}" if default_yes else f"{Y}y/N{RST}"
+        ans = input(f"  {prompt} [{hint}]: ").strip().lower()
+        if not ans:
+            return default_yes
+        return ans in ("y", "yes")
+
     while True:
         _box(
-            f"{R}{B}ACTIVE SESSION{RST}",
+            f"{R}{B}STEP 3 :: SELECT MODULES ONE BY ONE (Y/N){RST}",
             [
-                f"{C}TARGET:{RST} {W}{B}{dev}{RST} ({start_gb}->{end_gb} GB, rev={reverse})",
-                f"{G}VAULT :{RST} {W}{out_dir}{RST}",
+                f"{C}TARGET:{RST} {W}{B}{dev}{RST} ({end_gb} GB)   {G}VAULT:{RST} {W}{out_dir}{RST}",
+                f"{D}Press Enter to accept the highlighted default for each module.{RST}",
             ],
             bcol=R,
         )
         print()
-        _box(
-            f"{R}{B}1 :: RECOVERY & CARVING{RST}",
-            [
-                f"{B}{W}[ 1]{RST} {R}One-Click Full Recovery{RST}  {D}(FS/$MFT + Undelete + Carve + HTML){RST}",
-                f"{B}{W}[ 2]{RST} {R}Fast Raw Carve{RST}           {D}(TRIM Zero-Block Skip + SHA-256){RST}",
-                f"{B}{W}[ 3]{RST} {R}Turbo 136+74 Engine{RST}      {D}(136 Signatures + 74 Red-Team Leads){RST}",
-            ],
-            bcol=R,
-        )
-        print()
-        _box(
-            f"{C}{B}2 :: DFIR & INSPECTION{RST}",
-            [
-                f"{B}{W}[ 4]{RST} {C}Inspect FS / $MFT / $I30{RST} {D}(Deleted entries + directory slack){RST}",
-                f"{B}{W}[ 5]{RST} {C}Probe Fake Capacity{RST}      {D}(Real NAND vs Fake Firmware test){RST}",
-                f"{B}{W}[ 6]{RST} {C}Memory & IOC Triage{RST}      {D}(YARA / Secrets / Volatility bridge){RST}",
-                f"{B}{W}[ 7]{RST} {C}Verify & HTML Report{RST}     {D}(Magic-byte check + Executive HTML){RST}",
-            ],
-            bcol=C,
-        )
-        print()
-        _box(
-            f"{Y}{B}3 :: IMAGING, WIPE & AUDIT{RST}",
-            [
-                f"{B}{W}[ 8]{RST} {Y}Acquire .DD Image{RST}        {D}(Bit-for-bit raw image + SHA-256){RST}",
-                f"{B}{W}[ 9]{RST} {Y}NIST SP 800-88 Wipe{RST}      {D}(Permanent clear/purge sanitization){RST}",
-                f"{B}{W}[10]{RST} {G}12/12 Engine Audit{RST}       {D}(Verify internal modules & Kali tools){RST}",
-            ],
-            bcol=Y,
-        )
-        print(f"\n  {D}[D] Change Drive   [O] Change Output   [G] Desktop GUI   [0] Exit{RST}\n")
 
         try:
-            ch = input(f"  {R}{B}forensicforge>{RST} ").strip().lower()
+            do_fs = _yn(f"{C}[ 1/10]{RST} Inspect Filesystem / NTFS $MFT / $I30 Slack?", True)
+            do_probe = _yn(f"{C}[ 2/10]{RST} Probe Fake Capacity & Drive Noise?", False)
+            do_undel = _yn(f"{R}[ 3/10]{RST} Undelete Intact Records (NTFS / exFAT / FAT32)?", True)
+            do_ent = _yn(f"{R}[ 4/10]{RST} Shannon Entropy & Encrypted Container Scan?", True)
+            do_carve = _yn(f"{R}[ 5/10]{RST} Fast 15-Format Raw Carver (TRIM Skip + SHA-256)?", True)
+            do_turbo = _yn(f"{R}[ 6/10]{RST} Turbo 136-Signature + 74 Red-Team Lead Engine?", False)
+            do_mem = _yn(f"{C}[ 7/10]{RST} Memory & IOC / YARA Triage?", False)
+            do_verify = _yn(f"{G}[ 8/10]{RST} Verify Recovered Files & Build HTML Report?", True)
+            do_dd = _yn(f"{Y}[ 9/10]{RST} Acquire Forensic .DD Image + SHA-256?", False)
+            do_wipe = _yn(f"{R}[10/10]{RST} NIST SP 800-88 Secure Wipe / Sanitize?", False)
         except (EOFError, KeyboardInterrupt):
             print("\nExiting ForensicForge.")
             return
 
-        if ch in ("0", "q", "quit", "exit"):
-            return
-        elif ch == "d":
-            nd, ngb = _select_target()
-            if nd:
-                dev, end_gb, start_gb = nd, ngb, 0
-                print(f"\n  {G}[+] Target updated:{RST} {dev} ({end_gb} GB)\n")
-        elif ch == "o":
-            np = input(f"\n  {G}New Output Vault [{out_dir}]:{RST} ").strip()
-            if np:
-                out_dir = os.path.expanduser(np)
-                print(f"  {G}[+] Output Vault updated:{RST} {out_dir}\n")
-        elif ch == "g":
-            root = tk.Tk()
-            ForensicGUI(root)
-            root.mainloop()
-        elif ch == "1":
+        if any([do_undel, do_ent, do_carve, do_turbo, do_mem]):
             _ask_range()
-            if not _run_op("full"):
-                run_full_scan(dev, out_dir, start_gb, end_gb, reverse, "Cybersecurity", log_fn=print)
-        elif ch == "2":
-            _ask_range()
-            if not _run_op("carve"):
-                run_carve(dev, out_dir, start_gb, end_gb, reverse, log_fn=print)
-        elif ch == "3" and fts:
-            _ask_range()
-            if not _run_op("turbo"):
-                fts.turbo_scan_and_hunt(dev, out_dir, start_gb, end_gb, log_fn=print)
-        elif ch == "4":
-            kw = input(f"\n  {C}Keyword filter [Cybersecurity]:{RST} ").strip() or "Cybersecurity"
-            if not _run_op("fs", keyword=kw):
-                run_fs_inspect(dev, kw, log_fn=print)
-        elif ch == "5":
-            if not _run_op("probe"):
-                run_probe(dev, end_gb, log_fn=print)
-        elif ch == "6":
-            _ask_range()
-            if not _run_op("mem"):
-                run_memory_triage(dev, out_dir, start_gb, end_gb, log_fn=print)
-        elif ch == "7":
-            if not _run_op("verify"):
-                run_verify(out_dir, log_fn=print)
-        elif ch == "8" and feb:
-            if not _run_op("image"):
-                feb.acquire_forensic_dd_image(dev, out_dir, end_gb, log_fn=print)
-        elif ch == "9" and fsz:
+
+        kw = "Cybersecurity"
+        if do_fs:
+            kw = input(f"\n  {C}Keyword filter for FS/$MFT [Cybersecurity]:{RST} ").strip() or "Cybersecurity"
+
+        wmode, p_int, tok = "purge", 1, ""
+        if do_wipe:
             wmode = input(f"\n  {Y}Wipe method (clear/purge) [purge]:{RST} ").strip().lower() or "purge"
             passes = input(f"  {Y}Passes [1]:{RST} ").strip()
-            tok = input(f"  {R}Type CONFIRM_SANITIZE to proceed:{RST} ").strip()
             p_int = int(passes) if passes.isdigit() else 1
-            if not _run_op("sanitize", wipe_method=wmode, wipe_passes=p_int, confirm_wipe=tok):
-                fsz.sanitize_device_nist800_88(dev, size_gb=end_gb, passes=p_int, mode=wmode, confirm_token=tok, log_fn=print)
-        elif ch == "10":
+            tok = input(f"  {R}Type CONFIRM_SANITIZE to authorize wipe:{RST} ").strip()
+
+        selected = [lbl for flag, lbl in [
+            (do_fs, "FS/$MFT/$I30"), (do_probe, "Fake-Cap Probe"), (do_undel, "Undelete"),
+            (do_ent, "Entropy/LUKS"), (do_carve, "15-Format Carve"), (do_turbo, "Turbo 136+74"),
+            (do_mem, "Memory/IOC"), (do_verify, "Verify+HTML"), (do_dd, ".DD Image"), (do_wipe, "NIST Wipe")
+        ] if flag]
+        print()
+        _box(
+            f"{G}{B}EXECUTION PLAN{RST}",
+            [f"{C}Modules:{RST} {W}{', '.join(selected) if selected else 'None (Audit Only)'}{RST}"],
+            bcol=G,
+        )
+        try:
+            if not selected or not _yn(f"{G}{B}Start Execution Now?{RST}", True):
+                print(f"  {Y}Execution skipped.{RST}")
+            else:
+                if do_fs and not _run_op("fs", keyword=kw):
+                    run_fs_inspect(dev, kw, log_fn=print)
+                if do_probe and not _run_op("probe"):
+                    run_probe(dev, end_gb, log_fn=print)
+                if do_undel:
+                    print(f"\n  {C}[*] Running Deleted Record Undelete...{RST}")
+                    if fde:
+                        fde.undelete_ntfs_records(dev, out_dir, print)
+                        fde.undelete_exfat_entries(dev, out_dir, print)
+                        fde.undelete_fat32_entries(dev, out_dir, print)
+                if do_ent and fde:
+                    fde.scan_entropy_and_containers(dev, out_dir, end_gb, print)
+                if do_carve and not _run_op("carve"):
+                    run_carve(dev, out_dir, start_gb, end_gb, reverse, log_fn=print)
+                if do_turbo and fts and not _run_op("turbo"):
+                    fts.turbo_scan_and_hunt(dev, out_dir, start_gb, end_gb, log_fn=print)
+                if do_mem and not _run_op("mem"):
+                    run_memory_triage(dev, out_dir, start_gb, end_gb, log_fn=print)
+                if do_verify and not _run_op("verify"):
+                    run_verify(out_dir, log_fn=print)
+                if do_dd and feb and not _run_op("image"):
+                    feb.acquire_forensic_dd_image(dev, out_dir, end_gb, log_fn=print)
+                if do_wipe and fsz and not _run_op("sanitize", wipe_method=wmode, wipe_passes=p_int, confirm_wipe=tok):
+                    fsz.sanitize_device_nist800_88(dev, size_gb=end_gb, passes=p_int, mode=wmode, confirm_token=tok, log_fn=print)
+
             print()
-            tools = ["vol", "vol3", "fls", "photorec", "smartctl", "adb", "john", "hashcat", "winpmem.exe", "pyinstaller"]
-            avail = {t: bool(shutil.which(t)) for t in tools}
-            mods = {"deep_engines": bool(fde), "live_os": bool(flo), "extra_carvers": bool(fec), "bridges": bool(feb),
-                    "evidence": bool(fea), "adv_dfir": bool(fad), "integrations": bool(fit), "container": bool(fce),
-                    "mobile": bool(fmc), "turbo": bool(fts), "redteam_leads": bool(frl), "sanitizer": bool(fsz)}
-            _box(f"{G}{B}AUDIT RESULTS{RST}", [f"{G}Internal (12/12):{RST} {mods}", f"{C}Kali PATH Tools:{RST} {avail}"], bcol=G)
-            print()
-        else:
-            print(f"  {Y}Unknown option: {ch}{RST}")
+            if not _yn(f"{C}Run another scan or change target drive?{RST}", False):
+                return
+            if _yn(f"{C}Change target drive / output vault?{RST}", False):
+                nd, ngb = _select_target()
+                if nd:
+                    dev, end_gb, start_gb = nd, ngb, 0
+                np = input(f"  {G}Output Vault [{out_dir}]:{RST} ").strip()
+                if np:
+                    out_dir = os.path.expanduser(np)
+        except (EOFError, KeyboardInterrupt):
+            print("\nExiting ForensicForge.")
+            return
 
 
 def main():
