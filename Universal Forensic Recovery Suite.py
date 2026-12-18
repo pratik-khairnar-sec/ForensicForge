@@ -83,6 +83,11 @@ try:
 except ImportError:
     fmc = None
 
+try:
+    import forensic_turbo_scanner as fts
+except ImportError:
+    fts = None
+
 IS_WIN = platform.system() == "Windows"
 O_BIN = getattr(os, "O_BINARY", 0)
 CHUNK = 4 * 1024 * 1024
@@ -1271,6 +1276,7 @@ WEB_HTML = r"""<!DOCTYPE html>
       <label>Forensic Operations</label>
       <div class="row" style="margin-top:8px">
         <button class="b-green" onclick="start('full')">ONE-CLICK FULL RECOVERY</button>
+        <button class="b-red" onclick="start('turbo')">TURBO 52-SIG + 20-LEADS</button>
         <button class="b-red" onclick="start('scan-all')">SCAN ALL DRIVES</button>
         <button class="b-blue" onclick="start('probe')">Probe Drive</button>
         <button class="b-purple" onclick="start('fs')">FS / MFT</button>
@@ -1460,6 +1466,8 @@ def run_web_ui(port=8787):
                             run_scan_all_external(out_d, rev, log_fn, prog_fn, state["stop"], body.get("opts"))
                         elif m == "image" and feb:
                             feb.acquire_forensic_dd_image(dev, out_d, egb, log_fn, prog_fn, state["stop"])
+                        elif m == "turbo" and fts:
+                            fts.turbo_scan_and_hunt(dev, out_d, sgb, egb, log_fn, prog_fn, state["stop"])
                     except Exception:
                         log_fn(traceback.format_exc())
                     finally:
@@ -1646,7 +1654,7 @@ def main():
 
     ap = argparse.ArgumentParser(description="Universal Forensic Recovery Suite")
     ap.add_argument("--device", default=r"\\.\F:")
-    ap.add_argument("--mode", choices=["drives", "full", "scan-all", "probe", "fs", "carve", "verify", "mem", "web", "organize", "image"], required=True)
+    ap.add_argument("--mode", choices=["drives", "full", "scan-all", "probe", "fs", "carve", "verify", "mem", "web", "organize", "image", "turbo"], required=True)
     ap.add_argument("--port", type=int, default=8787)
     ap.add_argument("--out", default=r"C:\Users\prati\Documents\Recovered_Forensics_Output")
     ap.add_argument("--start-gb", type=int, default=0)
@@ -1679,6 +1687,8 @@ def main():
         run_scan_all_external(args.out, args.reverse)
     elif args.mode == "image" and feb:
         feb.acquire_forensic_dd_image(args.device, args.out, args.end_gb)
+    elif args.mode == "turbo" and fts:
+        fts.turbo_scan_and_hunt(args.device, args.out, args.start_gb, args.end_gb)
 
 
 if __name__ == "__main__":
