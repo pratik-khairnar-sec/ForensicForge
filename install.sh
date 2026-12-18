@@ -12,11 +12,7 @@ sudo chmod 755 /opt/forensicforge/ForensicForge.py
 
 sudo tee /usr/local/bin/forensicforge >/dev/null <<'EOF'
 #!/usr/bin/env bash
-if [ "$#" -eq 0 ]; then
-  exec python3 /opt/forensicforge/ForensicForge.py --gui
-else
-  exec python3 /opt/forensicforge/ForensicForge.py "$@"
-fi
+exec python3 /opt/forensicforge/ForensicForge.py "$@"
 EOF
 sudo chmod 755 /usr/local/bin/forensicforge
 
