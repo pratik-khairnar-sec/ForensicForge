@@ -124,6 +124,10 @@ except ImportError:
     fsz = None
 
 IS_WIN = platform.system() == "Windows"
+DEFAULT_OUT_DIR = (
+    os.path.join(os.path.expanduser("~"), "Documents", "Recovered_Forensics_Output")
+    if IS_WIN else os.path.expanduser("~/Recovered_Forensics_Output")
+)
 O_BIN = getattr(os, "O_BINARY", 0)
 CHUNK = 8 * 1024 * 1024
 SIGS_PROBE = {
@@ -254,7 +258,7 @@ def list_all_drives():
                     })
             except Exception:
                 pass
-        else:
+        if not drives:
             try:
                 out = subprocess.check_output(["lsblk", "-b", "-J", "-o", "NAME,SIZE,FSTYPE,TRAN,MODEL"], text=True, timeout=5)
                 data = json.loads(out)
@@ -276,6 +280,18 @@ def list_all_drives():
                             "label": f"/dev/{ch['name']} ({cgb} GB [{fs}])",
                             "size_gb": cgb,
                         })
+            except Exception:
+                pass
+        if not drives and os.path.isfile("/proc/partitions"):
+            try:
+                with open("/proc/partitions", "r", encoding="utf-8", errors="ignore") as pf:
+                    for line in pf.readlines()[2:]:
+                        parts = line.split()
+                        if len(parts) == 4:
+                            blocks_kb, name = int(parts[2]), parts[3]
+                            if not name.startswith(("loop", "ram", "zram")) and blocks_kb > 1024:
+                                gb = max(1, int(round((blocks_kb * 1024) / (1024**3))))
+                                drives.append({"device": f"/dev/{name}", "label": f"/dev/{name} ({gb} GB)", "size_gb": gb})
             except Exception:
                 pass
     if fmc:
@@ -1497,7 +1513,7 @@ WEB_HTML = r"""<!DOCTYPE html>
           <label>Target Disk / Partition / Mobile (MTP/ADB) / .img</label>
           <div class="row"><select id="device" style="flex:1"></select><button class="btn btn-sec" onclick="loadDrives()">Refresh</button></div>
           <label>Evidence Output Directory</label>
-          <input id="out" value="C:\Users\prati\Documents\Recovered_Forensics_Output"/>
+          <input id="out" value="{DEFAULT_OUT_DIR}"/>
           <div class="row">
             <div style="flex:1"><label>Start GB</label><input id="sgb" type="number" value="0"/></div>
             <div style="flex:1"><label>End GB</label><input id="egb" type="number" value="120"/></div>
@@ -1658,7 +1674,7 @@ def run_web_ui(port=8787):
             elif self.path.startswith("/api/leads"):
                 from urllib.parse import urlparse, parse_qs
                 qs = parse_qs(urlparse(self.path).query)
-                out_d = qs.get("out", [r"C:\Users\prati\Documents\Recovered_Forensics_Output"])[0]
+                out_d = qs.get("out", [DEFAULT_OUT_DIR])[0]
                 lp = os.path.join(out_d, "Forensic_RedTeam_Leads_Report.json")
                 leads = []
                 if os.path.isfile(lp):
@@ -1668,7 +1684,7 @@ def run_web_ui(port=8787):
             elif self.path.startswith("/api/files"):
                 from urllib.parse import urlparse, parse_qs
                 qs = parse_qs(urlparse(self.path).query)
-                out_d = qs.get("out", [r"C:\Users\prati\Documents\Recovered_Forensics_Output"])[0]
+                out_d = qs.get("out", [DEFAULT_OUT_DIR])[0]
                 items = []
                 if os.path.isdir(out_d):
                     for dp, _, fns in os.walk(out_d):
@@ -1681,7 +1697,7 @@ def run_web_ui(port=8787):
             elif self.path.startswith("/api/preview"):
                 from urllib.parse import urlparse, parse_qs
                 qs = parse_qs(urlparse(self.path).query)
-                out_d = os.path.abspath(qs.get("out", [r"C:\Users\prati\Documents\Recovered_Forensics_Output"])[0])
+                out_d = os.path.abspath(qs.get("out", [DEFAULT_OUT_DIR])[0])
                 rel = qs.get("name", [""])[0]
                 is_raw = qs.get("raw", ["0"])[0] == "1"
                 target = os.path.abspath(os.path.join(out_d, rel))
@@ -1853,7 +1869,7 @@ class ForensicGUI:
         tk.Button(target_bar, text="Mount .IMG / .DD", bg="#7f1d1d", fg="#ffffff", relief="flat", padx=12, pady=4, cursor="hand2", command=self.pick_image).grid(row=0, column=3, padx=4)
 
         tk.Label(target_bar, text="OUTPUT VAULT", fg="#38bdf8", bg="#111116", font=("Consolas", 9, "bold")).grid(row=1, column=0, sticky="w", pady=(8, 0))
-        default_out = r"C:\Users\prati\Documents\Recovered_Forensics_Output" if IS_WIN else os.path.expanduser("~/Recovered_Forensics_Output")
+        default_out = DEFAULT_OUT_DIR
         self.out_var = tk.StringVar(value=default_out)
         tk.Entry(target_bar, textvariable=self.out_var, bg="#18181b", fg="#f4f4f5", insertbackground="#ef4444", relief="flat", font=("Consolas", 9)).grid(row=1, column=1, padx=10, pady=(8, 0), sticky="ew", ipady=4)
         tk.Button(target_bar, text="Browse", bg="#27272a", fg="#f4f4f5", relief="flat", padx=12, pady=4, cursor="hand2", command=self.browse_out).grid(row=1, column=2, padx=4, pady=(8, 0))
@@ -2201,7 +2217,7 @@ def run_kali_tui():
         return
     print(f"\n  {G}{B}[+] Target Locked:{RST} {W}{B}{dev}{RST} ({end_gb} GB)\n")
 
-    default_out = r"C:\Users\prati\Documents\Recovered_Forensics_Output" if IS_WIN else os.path.expanduser("~/Recovered_Forensics_Output")
+    default_out = DEFAULT_OUT_DIR
     _box(
         f"{G}{B}STEP 2 :: OUTPUT VAULT DIRECTORY{RST}",
         [f"{D}Default:{RST} {W}{default_out}{RST}"],
@@ -2357,7 +2373,7 @@ def main():
     ap.add_argument("--device", default=r"\\.\F:" if IS_WIN else "/dev/sda")
     ap.add_argument("--mode", choices=["drives", "full", "scan-all", "probe", "fs", "carve", "verify", "mem", "web", "organize", "image", "turbo", "sanitize", "audit"], required=False)
     ap.add_argument("--port", type=int, default=8787)
-    ap.add_argument("--out", default=r"C:\Users\prati\Documents\Recovered_Forensics_Output" if IS_WIN else os.path.expanduser("~/Recovered_Forensics_Output"))
+    ap.add_argument("--out", default=DEFAULT_OUT_DIR)
     ap.add_argument("--start-gb", type=int, default=0)
     ap.add_argument("--end-gb", type=int, default=120)
     ap.add_argument("--reverse", action="store_true")
