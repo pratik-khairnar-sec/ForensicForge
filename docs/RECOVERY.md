@@ -2,7 +2,7 @@
 
 [ForensicForge](../README.md) · [Command reference](REFERENCE.md) · [Validation notes](VALIDATION.md)
 
-This guide follows one working copy through recovery, validation and export in v5.1.5. The examples use files. Replace `volume.img` with a copy you are authorized to examine. Record its size and SHA-256 before starting, keep the source separate, and choose a new output directory for each run.
+This guide follows one working copy through recovery, validation and export in v5.1.6. The examples use files. Replace `volume.img` with a copy you are authorized to examine. Record its size and SHA-256 before starting, keep the source separate, and choose a new output directory for each run.
 
 ## Choose the input
 
@@ -32,7 +32,7 @@ flowchart TD
 | Existing output folder | `verify` | Pass the folder as `--out`. The verifier reads existing files there and writes its report there. |
 
 > [!IMPORTANT]
-> The `full` workflow uses scope to gate live OS and VSS collection. With the default indicator checks enabled, a separate persistence check can still query the analysis host. For image-only work, use the individual file-based steps below and keep host observations in another case.
+> For a disk image, set `--scope image-only` on the direct `full` command. In v5.1.6 the live OS, Windows VSS and host persistence collectors require `live-triage`. The [scope test](VALIDATION.md#integration-checks) checks those three calls. Keep host observations and image results in separate folders.
 
 ## Recover by name
 
@@ -57,10 +57,13 @@ python ForensicForge.py --mode carve --device volume.img --start-gb 0 --end-gb 4
 
 - Use `--resume` on the first run to create `ForensicForge Checkpoint.sqlite3`. To continue, use the same file, output path, range and direction.
 - A checkpoint records progress and a source identity check based on the file size and a prefix of the data. Record a separate digest of the entire source.
-- Review the run log for read errors. A skipped range can be marked complete. After a read error, retain the log and validate the affected range in a fresh output folder.
+- A read failure leaves a range to retry. Let the scan finish if possible. With a checkpoint, a subsequent clean run can recover the missing file and clear the range.
 - The carver may repair bytes before saving or omit candidates that fail validation. Preserve the original image for independent extraction.
 
 For a separate PNG, JPEG and PDF pass, `parallel-carve` works on a regular file and writes into `Parallel Carved Files`. It uses a different scanner from `carve`.
+
+> [!WARNING]
+> **Read error followed by cancellation.** If you stop the scan after a read error, preserve the log and checkpoint before continuing. A subsequent run can clear the error without reading the skipped bytes. Scan the affected range in a fresh folder and compare the file hashes. See the [reproduction and expected result](VALIDATION.md#read-error-followed-by-cancellation).
 
 ## Interpret the results
 
@@ -110,21 +113,32 @@ Use a controlled review environment for untrusted files. A structural check does
 
 | Record | Use | Check before relying on it |
 | --- | --- | --- |
-| `ForensicForge Artifact Metadata.jsonl` | Capture of selected files at extraction time | Look in the case root and `Carved Files`. Some extractors omit offsets. |
-| `Forensic_Evidence_Manifest.csv` | Inventory and file hashes generated in the full workflow | The manifest reads root-level metadata. A nested record may appear as `unknown` in the CSV. |
-| `Repair History.json` | Actions and before/after hashes from directory repair | The separate inline extraction path can record the saved digest in both fields. |
+| `ForensicForge Artifact Metadata.jsonl` | Extraction records for saved files | For standard carving, check the case root for the source offset, `original_sha256`, `sha256` and `repair_applied`. |
+| `Forensic_Evidence_Manifest.csv` | Inventory and file hashes generated in the full workflow | Match the relative path, offset and status to the JSONL record. Older cases may have metadata nested under `Carved Files`. |
+| `Repair History.json` | Actions and before/after hashes from directory repair | For an inline repair during carving, look in the artifact JSONL instead. |
 | `Forensic_MACB_SuperTimeline.csv` | Timestamps on files in the output directory | Correlate with the original filesystem. Copying, restoring and reading files can affect these times. |
 
-Use the source image, offset, length and saved hash together. A filename alone cannot establish a disk location. If an offset is missing, retain it as unknown.
+Compare the input digest against the exact byte range read for that candidate. A damaged PDF with no end marker can include trailing padding in its input digest. Compare the saved digest against the output file. Keep any missing offset as unknown.
+
+Content deduplication can collapse multiple occurrences into a single saved file. In a [two-copy example](VALIDATION.md#duplicate-file-locations) the saved record identifies the first offset only. If occurrence counts matter, retain the source image and a separate list of confirmed positions.
 
 ## Check an acquisition
 
 For a `.dd` acquisition, read its companion `.report.json` and `.badsectors.json` files before using the image. Keep the `.sha256` alongside them.
 
-1. Compare `acquired_bytes` with the independently recorded source size and intended range. The CLI defaults to a 120 GiB limit for `image`. A completed limited run can cover only a prefix.
-2. Check `acquisition_status`, `unreadable_sectors` and `zero_filled_bytes`. Record the offsets of any substituted sectors.
-3. Compare `write_stream_sha256` with `readback_sha256`. A match shows that the saved image reproduced the bytes written, including any substituted zeros.
-4. Keep each acquisition in its own directory. Image names use timestamps with one-second precision.
+1. Check `source_size_bytes` against an independent measurement and compare it with `acquired_bytes`. The CLI defaults to a 120 GiB limit for `image`.
+2. Read `range_status`, `whole_source_covered` and `source_completeness` together. A completed range can cover only a prefix of the input.
+3. Review `unreadable_sectors` and `zero_filled_bytes`. Mark the offsets of any substitutions.
+4. Compare `write_stream_sha256` with `readback_sha256`. A match confirms that the saved bytes match the written stream, including any substituted zeros.
+
+| Example from a 2,048-byte source | Range status | Coverage by length | Source completeness |
+| --- | --- | ---: | --- |
+| All bytes read | `COMPLETED` | 100% | `COMPLETE` |
+| Requested the first 1,024 bytes | `RANGE_COMPLETED` | 50% | `PARTIAL` |
+| One 512-byte sector replaced with zeros | `COMPLETED_WITH_ERRORS` | 100% | `PARTIAL` |
+| Cancelled before the first read | `CANCELLED_PARTIAL` | 0% | `PARTIAL` |
+
+All four outputs passed read-back in the [synthetic checks](VALIDATION.md#integration-checks). Keep the report with each image. A second acquisition in the same second receives a separate filename.
 
 ## Package a case
 
@@ -137,11 +151,11 @@ python ForensicForge.py --mode verify-seal --out case-by-content
 python ForensicForge.py --mode archive --out case-by-content --archive-name case-by-content-v1.zip
 ```
 
-Use a new ZIP name outside the case. An existing destination can be replaced. Keep the source folder. Compare the archive's member list with your inventory, check the skipped count in `case-by-content-v1 SHA256.txt` and independently verify the ZIP digest. Preserve the manifest separately. The default seal supports change detection. Establishing who signed a case requires a trusted signing and verification process.
+Keep the ZIP outside the case. If the ZIP, its temporary file or its companion manifest already exists, a repeat export chooses a numbered name. Check the actual output paths printed for that run. Keep the source folder. Compare the archive's member list with your inventory, check the skipped count in `case-by-content-v1 SHA256.txt` and independently verify the ZIP digest. Preserve the manifest separately. The default seal supports change detection. Establishing who signed a case requires a trusted signing and verification process.
 
 ## Coverage and limits
 
-| Area | v5.1.5 behavior |
+| Area | v5.1.6 behavior |
 | --- | --- |
 | NTFS inspection | Samples up to 40 hits using 1,024-byte records. The undelete path handles additional record sizes. |
 | NTFS undelete | Skips non-resident files over 128 MiB. A zero first sector can exclude a file with data later in the stream. |

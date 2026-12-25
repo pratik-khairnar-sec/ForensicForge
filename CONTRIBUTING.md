@@ -35,11 +35,11 @@ python ForensicForge.py --mode audit --no-banner
 python -c "import ForensicForge as ff; ff.fit.run_synthetic_self_test()"
 ```
 
-Record passed, skipped and failed tests separately. The [workflow](.github/workflows/ci.yml) uses Ubuntu and Python 3.12. Include results from other platforms when available. The [validation guide](docs/VALIDATION.md) includes a smaller recovery-focused selection and benchmark procedure.
+Record passed, skipped and failed tests separately. The [workflow](.github/workflows/ci.yml) runs Python 3.12 on Ubuntu, Windows and macOS. Each runner has a minimal configuration and a full configuration that installs `cryptography`. Include the platform and dependency set with each result. The [validation guide](docs/VALIDATION.md) includes a smaller recovery-focused selection and benchmark procedure.
 
 ## Open a pull request
 
-- Explain which user-visible result changes and how you confirmed it.
+- Explain which user-visible result changes and how you confirmed it. Check [open recovery cases](docs/VALIDATION.md#open-recovery-cases) for an example of a measurable acceptance test.
 - Include test output or the relevant CI run. State what you could not verify.
 - For documentation, run examples against synthetic inputs and check links and images in the rendered page.
 - Exclude private evidence, credentials, local machine paths, generated case reports and build products.

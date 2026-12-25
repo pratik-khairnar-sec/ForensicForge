@@ -2,11 +2,11 @@
 
 [ForensicForge](../README.md) · [Recovery guide](RECOVERY.md) · [Validation notes](VALIDATION.md)
 
-This reference covers v5.1.5. Run `python ForensicForge.py --help` for the installed build's full set of 43 modes and available flags.
+This reference covers v5.1.6. Run `python ForensicForge.py --help` for the installed build's full set of 43 modes and available flags.
 
 ## Installation options
 
-The core recovery path uses the Python 3.10+ standard library. Start with the [source quick start](../README.md#quick-start) or download the [release files](https://github.com/pratik-khairnar-sec/ForensicForge/releases/tag/v5.1.5). The included [requirements list](../requirements.txt) describes optional integrations. For example, Pillow adds image checks, and `cryptography` enables Ed25519 signing and verification.
+The core recovery path uses the Python 3.10+ standard library. Start with the [source quick start](../README.md#quick-start) or download the [release files](https://github.com/pratik-khairnar-sec/ForensicForge/releases/tag/v5.1.6). The included [requirements list](../requirements.txt) describes optional integrations. For example, Pillow adds image checks, and `cryptography` enables Ed25519 signing and verification.
 
 ### Windows
 
@@ -23,18 +23,24 @@ Once checked, use `.\ForensicForge.exe --mode audit --no-banner`. When following
 
 Run `python3 ForensicForge.py --mode audit --no-banner` from the checkout. The [Linux installer](../install.sh) is intended for Debian-based systems. The desktop interface also requires Tk. Some commands depend on platform tools.
 
-On WSL2, selected Windows drive targets can be forwarded to Windows Python. To keep input paths and checkpoint settings consistent, run a recovery job and its continuation in the same environment. A regular image file works without the drive bridge.
+On WSL2, selected Windows drive targets can be forwarded to Windows Python. The bridge does not forward `--resume` or `--scope`. Use the direct CLI with a regular image file when those settings matter. A regular image file works without the drive bridge.
 
 ### Docker
 
-From the repository root, build the [included image](../Dockerfile) and check the embedded modules.
+Use the versioned package for a repeatable command. The [release workflow](https://github.com/pratik-khairnar-sec/ForensicForge/actions/runs/51822551886) publishes the image and runs an engine audit on the `latest` tag.
 
 ```sh
-docker build -t forensicforge:5.1.5 .
-docker run --rm forensicforge:5.1.5 --mode audit --no-banner
+docker run --rm ghcr.io/pratik-khairnar-sec/forensicforge:5.1.6 --mode audit --no-banner
 ```
 
-This checks the container environment. Host devices and case directories are outside this example.
+For a local build, check out the desired revision first and run these commands from the repository root.
+
+```sh
+docker build -t forensicforge:5.1.6 .
+docker run --rm forensicforge:5.1.6 --mode audit --no-banner
+```
+
+The [Dockerfile](../Dockerfile) in v5.1.6 still declares the local image version label as `5.1.5`. Record the source commit or published digest in your notes. The audit checks loaded modules in the container. It needs no case folders or device mounts.
 
 ## Interfaces
 
@@ -45,7 +51,7 @@ This checks the container environment. Host devices and case directories are out
 | Desktop | `python ForensicForge.py --gui` | Requires Tk and a graphical session. |
 | Local web | `python ForensicForge.py --mode web --web-root ./CaseOut` | Start with an existing working folder. Open the loopback URL printed by the program. The default port is 8787. |
 
-In v5.1.5, the web **Auto-Repair + Names** button dispatches to the verification path. To save repaired copies, use the [CLI repair workflow](RECOVERY.md#save-a-repair).
+The web **Verify** action checks files. **Auto-Repair + Names** uses the repair path with original preservation enabled. For a preview, use [CLI repair](RECOVERY.md#save-a-repair) with `--dry-run`.
 
 ## Input and recovery
 
@@ -75,10 +81,10 @@ The CLI uses `--device` for a source path. Provide it explicitly whenever a comm
 | `--reverse` | Standard carving | Reverses the order of scan blocks. |
 | `--keyword` | `fs` | Filters NTFS inspection. The direct undelete command uses a blank keyword. |
 | `--workers` | `parallel-carve`, `verify`, `repair` | Controls worker count. The CLI default is four. |
-| `--scope` | Direct CLI `full` | Accepts `auto`, `image-only`, `volume-only`, `physical-disk`, `live-triage` or `case-review`. The setting controls selected host checks. |
+| `--scope` | Direct CLI `full` | Accepts `auto`, `image-only`, `volume-only`, `physical-disk`, `live-triage` or `case-review`. Live OS, VSS and host persistence collection require `live-triage`. |
 | `--dry-run` | Direct CLI `verify` or `repair` | Prints the analysis without saving reports or changing artifacts. |
 | `--quarantine` | Direct CLI `repair` | Allows moving originals and renaming files. Leave it unset when preserving the folder. |
-| `--archive-name` | `archive` | Sets the output ZIP path. Pick an unused name outside the case. |
+| `--archive-name` | `archive` | Sets the output ZIP path. A repeat export uses a numbered name when the destination exists. |
 
 ## Review and export
 

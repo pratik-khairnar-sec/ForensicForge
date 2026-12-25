@@ -2,7 +2,7 @@
 
 [ForensicForge](../README.md) · [Recovery guide](RECOVERY.md) · [Command reference](REFERENCE.md)
 
-The results here refer to [v5.1.5 at `36fd2bf`](https://github.com/pratik-khairnar-sec/ForensicForge/commit/36fd2bfde637b9b77820bfd5212637aeb0af4901). The [current CI workflow](../.github/workflows/ci.yml) and [regression suite](../test_recovery.py) are available for inspection.
+The results here refer to [v5.1.6 at `11f854e`](https://github.com/pratik-khairnar-sec/ForensicForge/commit/11f854eda036f666f3cbd2fb808de94b5d580c82). The [current CI workflow](../.github/workflows/ci.yml) and [regression suite](../test_recovery.py) are available for inspection.
 
 ## Reproduce the quick start
 
@@ -35,17 +35,29 @@ The ZIP digest varies with timestamps and report content. Compare it to your own
 
 ## Automated checks
 
-| Environment | Result | Evidence |
-| --- | --- | --- |
-| GitHub Actions, Ubuntu, Python 3.12 | 70 passed, 1 skipped, 0 failed. Compilation, 24-module audit and synthetic image test passed. | [Release workflow run #74](https://github.com/pratik-khairnar-sec/ForensicForge/actions/runs/51819583647) |
-| Linux, Python 3.12.16, Pillow 13.0.0 and cryptography 50.0.0 | 39 selected regression tests passed, including the optional Ed25519 test. | [Test selection below](#focused-local-check) |
-| Windows 11 and WSL2 Kali | The maintainer reported 71 passing tests locally. | [Original release notes and measurements](https://github.com/pratik-khairnar-sec/ForensicForge/blob/36fd2bfde637b9b77820bfd5212637aeb0af4901/README.md#verification--ci-status) |
+The [v5.1.6 CI run](https://github.com/pratik-khairnar-sec/ForensicForge/actions/runs/51822551880) defines six jobs on Python 3.12. Each job checks compilation, runs the regression suite, audits embedded engines and runs the synthetic image test. The full profile adds `cryptography` for Ed25519. The minimal profile can skip that test.
 
-The minimal CI environment skips the Ed25519 test when `cryptography` is missing. A successful CI run covers the workflow's selected platform and dependencies. The audit prints loaded modules. The synthetic image test checks a small set of files and report outputs.
+| Verification | Observed result |
+| --- | --- |
+| Full profile | [Ubuntu](https://github.com/pratik-khairnar-sec/ForensicForge/actions/runs/51822551880/job/160212631550), [Windows](https://github.com/pratik-khairnar-sec/ForensicForge/actions/runs/51822551880/job/160212631893) and [macOS](https://github.com/pratik-khairnar-sec/ForensicForge/actions/runs/51822551880/job/160212631905) each passed 79 tests. |
+| Minimal profile | [Ubuntu](https://github.com/pratik-khairnar-sec/ForensicForge/actions/runs/51822551880/job/160212631843) and [Windows](https://github.com/pratik-khairnar-sec/ForensicForge/actions/runs/51822551880/job/160212631894) each passed 78 with one skip. See the [macOS job](https://github.com/pratik-khairnar-sec/ForensicForge/actions/runs/51822551880/job/160212631960) for its current result. |
+| Local recovery checks | 47 selected tests passed on Linux with Python 3.12.16, Pillow 13.0.0 and cryptography 50.0.0. All 24 embedded modules loaded. |
+| Published container | [Package workflow](https://github.com/pratik-khairnar-sec/ForensicForge/actions/runs/51822551886) published version 5.1.6. The audit on the matching `latest` digest loaded 24 modules. |
+
+### Release identifiers
+
+These identifiers come from the [release metadata](https://github.com/pratik-khairnar-sec/ForensicForge/releases/tag/v5.1.6) and container publishing log. Check the identity of the artifact you actually use.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Windows `ForensicForge.exe` | `238bfc15264c32f0069982411b813106217086eec5656ec6bc6f87cd38262f5e` |
+| Container manifest list | `753dfea1e1aba86dfd420b6966b886ad334b1ae4ac698d3941aba8b4bd7da2db` |
+
+The local checks used the Python source and disposable files. They did not run the Windows executable, access physical media or measure device throughput.
 
 ### Focused local check
 
-From the checkout, run these groups to reproduce the 39-test selection. The Ed25519 case needs the optional `cryptography` package.
+Run these groups from the repository root to reproduce the 47-test selection. The last group contains eight v5.1.6 regression tests. Install the optional `cryptography` dependency for the Ed25519 case.
 
 ```sh
 python -m unittest -v test_recovery.RecoveryTests test_recovery.CheckpointTests
@@ -58,24 +70,59 @@ python -m unittest -v test_recovery.V511EvidenceIntegrityTests.test_checkpoint_j
 python -m unittest -v test_recovery.V511EvidenceIntegrityTests.test_dd_imager_readback_verify_and_cancel_status
 python -m unittest -v test_recovery.V511EvidenceIntegrityTests.test_manifest_uses_jsonl_source_offset_not_filename_regex
 python -m unittest -v test_recovery.V511EvidenceIntegrityTests.test_repair_dry_run_and_preserve_originals_history
+python -m unittest -v test_recovery.V516ReliabilityRegressionTests
 ```
 
 ## Integration checks
 
-These observations come from disposable synthetic files and simulated I/O. They describe how components work together in the release build. No physical media was tested.
+The [v5.1.5 observations](https://github.com/pratik-khairnar-sec/ForensicForge/blob/2e4d765c0f5b4290fa317d73d29902931357cd1e/docs/VALIDATION.md#integration-checks) provide the baseline. These v5.1.6 checks use synthetic inputs, a fixed clock and simulated I/O where indicated.
 
-| Check | Observed result in v5.1.5 | Acceptance criterion for a future regression test |
-| --- | --- | --- |
-| Recover a PNG at byte 512, then generate the manifest | The nested metadata records 512. The case-level CSV reports `unknown`. | The CSV and JSONL agree on relative path, offset and status. |
-| Save a repairable PDF through the inline writer | The input and output differ. Both JSONL digest fields contain the output hash. | Hash the original before repair and track both the original and the saved copy. |
-| Carve a PDF with a missing end marker | A readable structure is rebuilt. The later save step records `repair_applied=false`. | Preserve the repair action across both steps. |
-| Simulate a read error on the first scan chunk | The block is marked complete. Resuming misses a PNG that a clean scan finds. | Retain failed ranges and retry them. Compare recovered hashes with an uninterrupted run. |
-| Simulate a single unreadable sector during imaging | One 512-byte range is zero-filled. The report shows `COMPLETED_WITH_ERRORS` and a matching read-back hash. | Preserve separate read-back and acquisition-completeness fields. |
-| Limit acquisition to half of a synthetic file | The requested prefix is saved and the report says `COMPLETE`. | Distinguish completed range from whole-source coverage. |
-| Start two acquisitions in one second using a fixed clock | Both runs select the same output path. Cancelling the second can truncate the first. | Allocate a unique path for every image and its reports. |
-| Run `full` with `image-only` and mocked collectors | Live OS and VSS calls stay off. A separate persistence collector is still invoked. | Verify that every host collector stays off during image analysis. |
+| Check | Result in 5.1.6 |
+| --- | --- |
+| Two acquisitions with the same timestamp | The second used a different name. Cancelling it left the first 2,048 bytes and their digest intact. |
+| Read 1,024 of 2,048 bytes | The report recorded `RANGE_COMPLETED`, 50% coverage and `PARTIAL` source completeness. |
+| Simulate one unreadable sector | 512 bytes were zero-filled. Length coverage was 100%, read-back was `VERIFIED` and the source was `PARTIAL`. |
+| First read fails, scan finishes, then resume | One failed range was recorded. The retry cleared it and recovered the same PNG digest as a fresh scan. See the separate cancellation case below. |
+| PNG found at byte 512 | Metadata and the case CSV both identified offset 512. |
+| PDF missing its end marker | The recorded input digest covered the original candidate including padding. The saved digest differed, `repair_applied` was true and the CSV recorded the repair. |
+| Direct `full` with `image-only` | None of the three mocked collectors for live OS, VSS and host persistence ran. |
+| Export the same ZIP twice | Both `ff-demo.zip` and `ff-demo_1.zip` contained five members, passed CRC checks and matched their own SHA-256 manifests. |
+| Web repair control | The regression test inspects the handler source for separate verify and repair branches. A browser click followed by a file comparison would provide stronger coverage. |
+
+## Open recovery cases
+
+### Read error followed by cancellation
+
+**Impact.** A resumed scan can clear the outstanding error and report `completed` while missing a recoverable file. Keep the first log and checkpoint. Recheck the affected range in a fresh output folder before relying on the inventory.
+
+1. Create a disposable image with 512 zero bytes, the test suite's synthetic PNG and 4,096 trailing zero bytes. Run a clean forward carve with checkpoints and keep the PNG digest as a reference.
+2. Use a second output folder. Simulate one read error on the first large scan read. Set the stop event on that same error, before the next iteration. Leave the source unchanged.
+3. Confirm the checkpoint reports `stopped` and one failed range. Resume with normal reads, the same range, direction and destination.
+4. Compare the file count and digests with the reference. Repeat once more in a separate folder with the read error alone as a control.
+
+| Path | Final job state | Failed ranges | Saved PNGs |
+| --- | --- | ---: | ---: |
+| Clean scan | `completed` | 0 | 1 |
+| Read error, finish, resume | `completed` | 0 | 1 |
+| Read error, cancel, resume | `completed` | 0 | 0 |
+
+**Acceptance test.** The stopped block must retain the earliest unresolved read position. After a successful retry the PNG digest must match the clean scan. An unreadable range must stay visible until a successful read covers it.
+
+### Duplicate file locations
+
+Two identical PNGs started at offsets 512 and 4,608 in a synthetic image. The standard carver saved one file and one JSONL entry at offset 512. That behavior supports a unique-content inventory. It loses the second location for anyone counting occurrences.
+
+**Acceptance test.** Store the bytes once and retain both source offsets as occurrences associated with the same digest. Report unique files and source occurrences separately.
+
+### Remaining checks
+
+- **Web repair.** Compare the original file and the saved copy after a real button click. Verify the history and the paths reported by the UI.
+- **WSL drive forwarding.** Compare a direct invocation with a forwarded drive job. The current bridge omits `--resume` and `--scope`. Keep jobs that need these options on the direct CLI.
+- **Releases.** Align the local Dockerfile version label with the source release. Check both the local build metadata and the published package.
 
 ## Maintainer measurements
+
+These figures come from v5.1.5. Use them as a historical baseline.
 
 The [original benchmark table](https://github.com/pratik-khairnar-sec/ForensicForge/blob/36fd2bfde637b9b77820bfd5212637aeb0af4901/README.md#measured-15-gb-benchmarks) reports Windows 11, Python 3.14.7 and a 476 GB NTFS SSD. These are observations from that setup. The synthetic checks above use different inputs.
 

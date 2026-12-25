@@ -24,7 +24,7 @@
 Use filesystem records when names and timestamps matter. If those records are gone, try carving files from their contents. Run verification on the recovered folder to see which files passed a format check, which may be repairable, and which still need review.
 
 > [!IMPORTANT]
-> Keep the source image unchanged. Work on a verified copy and write each run to a fresh folder on separate storage. For a case that must exclude host data, use the [individual recovery modes](docs/RECOVERY.md#choose-the-input). The combined `full` workflow can include host observations even with `--scope image-only`.
+> Keep the source image unchanged. Work on a verified copy and write each run to a fresh folder on separate storage. For a disk image, use [image-only scope](docs/RECOVERY.md#choose-the-input). After a read error followed by cancellation, check the affected range in a fresh folder. A resumed job can report completion with files missing.
 
 ## Quick start
 
@@ -64,6 +64,10 @@ python ForensicForge.py --mode archive --out ff-demo --archive-name ff-demo.zip 
 
 [Check the exact hashes and archive contents](docs/VALIDATION.md#reproduce-the-quick-start)
 
+### What changed in 5.1.6
+
+Imaging now reports how much of the source was acquired. Repeating an acquisition or export selects a new filename. Carved files record the input and output hashes, and interrupted reads can be retried. The [validation results](docs/VALIDATION.md#integration-checks) show the fixes and a remaining cancellation case.
+
 ## Choose a workflow
 
 | I want to… | Start with | What to check |
@@ -84,7 +88,7 @@ The terminal wizard opens with `python ForensicForge.py`. Press **H** for the of
 
 - **Validation depends on the format.** A ZIP can pass CRC checks while a document inside it remains unusable. Unsupported files receive `UNVERIFIED`. [Eight statuses](docs/RECOVERY.md#interpret-the-results) · [Format checks](docs/RECOVERY.md#what-a-format-check-covers)
 - **Recovery has size and layout limits.** Directory verification skips files over 64 MiB. NTFS and FAT32 undelete cap individual files at 128 MiB, and exFAT at 256 MiB. [Filesystem coverage](docs/RECOVERY.md#coverage-and-limits)
-- **Keep the original image.** Inline repair can change extracted bytes before the first saved copy. Some carved files have incomplete origin metadata. [Provenance checks](docs/RECOVERY.md#trace-a-file-to-its-source)
+- **Keep the original image.** Inline repair can change extracted bytes before the first saved copy. Identical files at different offsets can share one saved result. [Trace a file back to its source](docs/RECOVERY.md#trace-a-file-to-its-source)
 
 ## Project
 
@@ -92,6 +96,6 @@ The [v5.1.6 release](https://github.com/pratik-khairnar-sec/ForensicForge/releas
 
 [Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/pratik-khairnar-sec/ForensicForge/issues/new/choose) · [Report a security concern privately](SECURITY.md) · [Roadmap](docs/VALIDATION.md#roadmap)
 
-**Container package** · `docker pull ghcr.io/pratik-khairnar-sec/forensicforge:latest` ([GitHub Packages](https://github.com/users/pratik-khairnar-sec/packages/container/package/forensicforge))
+**Container package** · [Run the versioned image](docs/REFERENCE.md#docker) · [GitHub Packages](https://github.com/users/pratik-khairnar-sec/packages/container/package/forensicforge)
 
 Created by [Pratik Sanjay Khairnar](https://github.com/pratik-khairnar-sec) · [Portfolio](https://pratikkhairnarsec.web.app/) · [X](https://x.com/PratikSec) · [MIT license](LICENSE)
