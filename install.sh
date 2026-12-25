@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "[*] Installing Kali Linux dependencies for ForensicForge..."
+echo "[*] Installing Kali Linux / Debian dependencies for ForensicForge v5.1.5..."
 sudo apt-get update -y
-sudo apt-get install -y python3 python3-tk python3-pip sleuthkit smartmontools android-tools-adb testdisk util-linux
+sudo apt-get install -y python3 python3-tk python3-pip sleuthkit smartmontools android-tools-adb testdisk util-linux dosfstools exfatprogs ntfs-3g
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 sudo mkdir -p /opt/forensicforge
@@ -16,6 +16,6 @@ exec python3 /opt/forensicforge/ForensicForge.py "$@"
 EOF
 sudo chmod 755 /usr/local/bin/forensicforge
 
-echo "[*] Verifying ForensicForge internal engines..."
-forensicforge --mode audit
-echo "[+] Ready! Launch APEX Kali GUI with: forensicforge   (or: sudo forensicforge)"
+echo "[*] Verifying ForensicForge v5.1.5 internal engines..."
+forensicforge --mode audit --no-banner
+echo "[+] Ready. Launch ForensicForge v5.1.5 TUI with: forensicforge   (or: sudo forensicforge)"

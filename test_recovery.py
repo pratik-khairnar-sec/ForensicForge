@@ -679,7 +679,7 @@ class V5EngineTests(unittest.TestCase):
         self.assertEqual(sig.parameters["keyword"].default, "")
         tui_src = inspect.getsource(ff.run_kali_tui)
         self.assertNotIn("[10/10]", tui_src)
-        self.assertIn("(no/clear/purge) [no]", tui_src)
+        self.assertIn("(no/clear/purge/dod3 or 0-3) [no]", tui_src)
         self.assertNotIn('or "Cybersecurity"', tui_src)
 
     def test_wsl_bridge_omits_wipe_method_when_no(self):
@@ -1202,10 +1202,11 @@ class V511EvidenceIntegrityTests(unittest.TestCase):
         import inspect
         src = inspect.getsource(ff.run_kali_tui)
         step1_part, step3_part = src.split("STEP 3 :: SELECT MODULES", 1)
-        self.assertIn("HARD RESET / FACTORY WIPE (SEPARATE MODE)", step1_part)
-        self.assertIn("HARD RESET / FACTORY WIPE WORKFLOW", step1_part)
+        self.assertIn("SECURE ERASE & FORMAT (NIST SP 800-88 Rev. 1)", step1_part)
+        self.assertIn("SECURE ERASE & FORMAT · NIST SP 800-88 Rev. 1", step1_part)
         self.assertIn("[ W]", step1_part)
-        self.assertIn("CONFIRM_SANITIZE", step1_part)
+        self.assertIn("CONFIRM_ERASE", step1_part)
+        self.assertIn("DoD 5220.22-M", step1_part)
         self.assertNotIn("do_wipe", step3_part)
         self.assertNotIn("sanitize_device_nist800_88", step3_part)
         self.assertNotIn("NIST Wipe", step3_part)
@@ -1222,6 +1223,92 @@ class V511EvidenceIntegrityTests(unittest.TestCase):
             "4. INLINE AUTO-REPAIR & ORIGINAL-NAME RESTORATION",
             "5. ALL 24 EMBEDDED ENGINES & CLI MODES CHEATSHEET",
             "6. EVIDENCE INTEGRITY, SCOPE ISOLATION & IMAGING",
-            "7. HARD RESET SAFETY, TROUBLESHOOTING & PRO TIPS",
+            "7. SECURE ERASE & FORMAT SAFETY, TROUBLESHOOTING & PRO TIPS",
         ):
             self.assertIn(topic, src)
+
+    def test_sanitizer_dod3_multipoint_verify_and_certificate(self):
+        import json as _json
+        with tempfile.TemporaryDirectory() as td:
+            cert_dir = Path(td) / "certs"
+            sigs = [
+                b"NTFS    ", b"EXFAT   ", b"%PDF-1.7", b"\x89PNG\r\n\x1a\n",
+                b"PK\x03\x04", b"SQLite format 3\x00",
+            ]
+            # 1 MB synthetic image containing old file signatures across 0/25/50/75/100%
+            for mode in ("clear", "purge", "dod3"):
+                img = Path(td) / f"target_{mode}.img"
+                buf = bytearray(b"\xaa" * (512 * 1024))
+                for idx, s in enumerate(sigs):
+                    pos = int((len(buf) - 1024) * (idx / max(1, len(sigs) - 1)))
+                    buf[pos:pos + len(s)] = s
+                img.write_bytes(buf)
+
+                # Wrong token must abort without altering bytes
+                self.assertFalse(ff.fsz.sanitize_device_nist800_88(str(img), mode=mode, confirm_token="WRONG", log_fn=lambda *_: None))
+                self.assertIn(b"%PDF-1.7", img.read_bytes())
+
+                # Real erase with CONFIRM_ERASE (and legacy CONFIRM_SANITIZE for clear)
+                tok = "CONFIRM_SANITIZE" if mode == "clear" else "CONFIRM_ERASE"
+                ok = ff.fsz.sanitize_device_nist800_88(
+                    str(img), mode=mode, passes=1, confirm_token=tok,
+                    log_fn=lambda *_: None, cert_dir=str(cert_dir),
+                )
+                self.assertTrue(ok, f"mode={mode} failed verification")
+                after = img.read_bytes()
+                self.assertEqual(len(after), len(buf))
+                self.assertFalse(any(after), f"non-zero bytes survived after {mode}")
+                for s in sigs:
+                    self.assertNotIn(s, after)
+
+            certs = sorted(cert_dir.glob("Sanitization Certificate *.json"))
+            self.assertGreaterEqual(len(certs), 1)
+            last_cert = _json.loads(certs[-1].read_text(encoding="utf-8"))
+            self.assertTrue(last_cert["verified_zero_recoverable"])
+            self.assertEqual(last_cert["residual_signature_hits"], 0)
+            self.assertGreaterEqual(len(last_cert["multi_point_verification"]), 5)
+            self.assertIn("NVMe Format", last_cert["ssd_note"])
+
+    def test_sanitizer_blocks_system_drives(self):
+        for bad in ("C:", "C:\\", r"\\.\C:", r"\\.\PhysicalDrive0", "/", "/dev/sda", "/dev/nvme0n1", "/dev/vda"):
+            ok, _ = ff.fsz.is_safe_target(bad)
+            self.assertFalse(ok, f"expected {bad} to be blocked")
+            self.assertFalse(ff.fsz.sanitize_device_nist800_88(bad, mode="clear", confirm_token="CONFIRM_ERASE", log_fn=lambda *_: None))
+        # Regular image file inside C:\ temp must NOT be falsely blocked
+        with tempfile.TemporaryDirectory() as td:
+            img = Path(td) / "ok.img"
+            img.write_bytes(b"\x00" * 4096)
+            ok, _ = ff.fsz.is_safe_target(str(img))
+            self.assertTrue(ok)
+
+    def test_evidence_archive_zip_and_hash_manifest(self):
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "CaseOut"
+            (src / "NTFS Undeleted").mkdir(parents=True)
+            (src / "NTFS Undeleted" / "report.pdf").write_bytes(_make_synthetic_pdf())
+            (src / "notes.txt").write_text("chain-of-custody test", encoding="utf-8")
+
+            # Archive without deletion first
+            zp_out = Path(td) / "EvidencePkg.zip"
+            res = ff.create_evidence_archive_zip(str(src), dest_zip=str(zp_out), delete_source=False, log_fn=lambda *_: None)
+            self.assertTrue(res["crc_ok"])
+            self.assertEqual(res["archived_files"], 2)
+            self.assertFalse(res["source_deleted"])
+            self.assertTrue(src.is_dir())
+            self.assertTrue(Path(res["zip_path"]).is_file())
+            self.assertTrue(Path(res["hash_manifest_path"]).is_file())
+            raw_z = Path(res["zip_path"]).read_bytes()
+            self.assertEqual(res["sha256"], hashlib.sha256(raw_z).hexdigest())
+            self.assertEqual(res["sha1"], hashlib.sha1(raw_z).hexdigest())
+            self.assertEqual(res["md5"], hashlib.md5(raw_z).hexdigest())
+            htxt = Path(res["hash_manifest_path"]).read_text(encoding="utf-8")
+            self.assertIn("CRC-32 Integrity  : PASSED", htxt)
+            self.assertIn(res["sha256"], htxt)
+
+            # Archive with delete_source=True cleans source only after verified ZIP + manifest
+            zp_del = Path(td) / "EvidencePkgDel.zip"
+            res2 = ff.create_evidence_archive_zip(str(src), dest_zip=str(zp_del), delete_source=True, log_fn=lambda *_: None)
+            self.assertTrue(res2["source_deleted"])
+            self.assertFalse(src.exists())
+            self.assertTrue(Path(res2["zip_path"]).is_file())
+            self.assertTrue(Path(res2["hash_manifest_path"]).is_file())

@@ -1,5 +1,15 @@
 # Changelog
 
+## [5.1.5] - 2026-12-25
+### Added & Changed (Secure Erase & Format — NIST SP 800-88 Rev. 1)
+- **Unrecoverable Multi-Pass Sanitization (`forensic_sanitizer`):** Renamed `HARD RESET / FACTORY WIPE` → **`SECURE ERASE & FORMAT (NIST SP 800-88 Rev. 1)`** across TUI, GUI Tab 3, CLI, and Help manual.
+- **DoD 5220.22-M (`--wipe-method dod3`):** Fixed 4-stage `0x00 → 0xFF → CSPRNG → final 0x00` overwrite (plus `clear` and `purge` finishing with a verified zero-fill pass).
+- **Multi-Point Anti-Recovery Read-Back Verification:** Checks `0%`, `25%`, `50%`, `75%`, and `100%` (including backup NTFS/GPT tail sectors) for **both** `all_zero` bytes AND **zero residual signatures** (`NTFS`, `EXFAT`, `FAT32`, `%PDF-`, `PNG`, `JPEG`, `PK\x03\x04`, `SQLite`, `RAR`, `7z`).
+- **Windows Volume Lock & Exact Device Sizing:** Uses `IOCTL_DISK_GET_LENGTH_INFO` / `BLKGETSIZE64` for exact sector-aligned raw sizing, `FSCTL_LOCK_VOLUME` + `FSCTL_DISMOUNT_VOLUME` on Windows mounted volumes, short-write-safe `_write_all()`, and live Linux `/proc/mounts` root-device blocking.
+- **Optional Post-Erase Clean Format & Certificate:** Added `--post-format {none,exfat,ntfs,fat32}` + `--volume-label` (executed **only after** verified overwrite) and `Sanitization Certificate YYYYMMDD HHMMSS.json` export, plus honest SSD/NVMe wear-leveling guidance (`NVMe Format --ses=1` / `ATA Secure Erase`).
+- **Confirmation Token Upgrade:** TUI/GUI require **`CONFIRM_ERASE`** (CLI/API remain backwards compatible with legacy `CONFIRM_SANITIZE`). Updated GUI Tab 4 stale label `12/12` → `24/24`. Expanded to **`43` CLI modes** and **`71/71`** local tests.
+- **Built-In Evidence Archive Packaging (`--mode archive`):** Added `create_evidence_archive_zip()` (CLI `--mode archive`, `--archive-name`, `--delete-source`, post-run TUI prompt & GUI Tab 2 button) producing a CRC-32 verified ZIP64 archive + `SHA-256`/`SHA-1`/`MD5` `.txt` manifest, with guarded `--delete-source` (runs only after `testzip()` passes, 0 skips, manifest written, never deletes roots/home/`Downloads`).
+
 ## [5.1.4] - 2026-12-25
 ### Added
 - **Separate In-Depth Help & Manual Box (`[ H] [DOC]`):** Added standalone purple `HELP & IN-DEPTH GUIDE (SEPARATE MODE)` box + interactive `_show_help_guide()` covering 7 deep sections (Quick Start & Workflows, Output Folders & Reports, 8-Status Taxonomy & SSD TRIM, Inline Auto-Repair & Original Names, All 24 Engines & CLI Cheatsheet, Evidence Integrity/Scope/Imaging, and Hard Reset Safety & Troubleshooting) with `[1-7]` topic jump and `[A]` show-all mode (**`68/68`** local tests).

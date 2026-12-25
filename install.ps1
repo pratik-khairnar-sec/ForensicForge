@@ -1,12 +1,12 @@
-﻿# install.ps1 — Windows DFIR Dependency Installer for ForensicForge v3.0
+# install.ps1 — Windows DFIR Dependency Installer for ForensicForge v5.1.5
 # Companion to install.sh (Kali/Linux). Installs official packages & wires User PATH.
 
 $ErrorActionPreference = 'Continue'
 $dfirRoot = Join-Path $env:USERPROFILE "Documents\DFIR Tools"
 if (-not (Test-Path $dfirRoot)) { New-Item -ItemType Directory -Path $dfirRoot -Force | Out-Null }
 
-Write-Host "[1/4] Installing Python DFIR packages (volatility3, pyinstaller, Pillow)..." -ForegroundColor Cyan
-python -m pip install --upgrade volatility3 pyinstaller Pillow
+Write-Host "[1/4] Installing Python DFIR packages (volatility3, pyinstaller, Pillow, cryptography)..." -ForegroundColor Cyan
+python -m pip install --upgrade volatility3 pyinstaller Pillow cryptography
 
 Write-Host "[2/4] Installing smartmontools & TestDisk/PhotoRec via winget..." -ForegroundColor Cyan
 winget install --id smartmontools.smartmontools --exact --silent --accept-package-agreements --accept-source-agreements
