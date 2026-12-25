@@ -944,7 +944,7 @@ class V51RepairAndNTFSNameTests(unittest.TestCase):
             # Put an overwritten .docx containing garbage text
             (root / "Broken.docx").write_bytes(b"not a docx at all")
 
-            summary = ff.f5p.auto_repair_and_verify_dir(str(root), log_fn=lambda *_: None)
+            summary = ff.f5p.auto_repair_and_verify_dir(str(root), log_fn=lambda *_: None, preserve_originals=False)
             self.assertEqual(summary["cross_type_salvaged"], 1)
             self.assertEqual(summary["quarantined_unrecoverable"], 1)
             self.assertTrue((root / "Important Resume.pdf").is_file())
@@ -1029,3 +1029,171 @@ class V51RepairAndNTFSNameTests(unittest.TestCase):
             self.assertEqual(cnt, 1)
             names = {p.name for p in (out / "NTFS Undeleted").iterdir()}
             self.assertEqual(names, {"KeepMe.pdf"})
+
+    def test_save_dedup_repairs_broken_pdf_inline_and_drops_corrupt(self):
+        with tempfile.TemporaryDirectory() as td:
+            seen = set()
+            broken_pdf = (
+                b"NOISE%PDF-1.4\n"
+                b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+                b"2 0 obj\n<< /Type /Pages /Count 0 >>\nendobj\n"
+            )
+            carve_d = Path(td) / "Carved Files"
+            carve_d.mkdir()
+            self.assertTrue(ff.save_dedup(str(carve_d / "Carved 100.pdf"), broken_pdf, seen))
+            rep_files = list((Path(td) / "Repaired Openable").glob("*.pdf"))
+            self.assertEqual(len(rep_files), 1)
+            ok, _ = ff.f5p.validate_file_openable(rep_files[0].read_bytes(), ".pdf")
+            self.assertTrue(ok)
+            # Corrupt PDF must be dropped inline, never written as broken garbage!
+            self.assertFalse(ff.save_dedup(str(carve_d / "Carved 200.pdf"), b"NOT_A_PDF_GARBAGE", seen))
+            self.assertEqual(list(carve_d.rglob("*.pdf")), [])
+
+    def test_save_dedup_routes_cross_type_inline_with_true_ext(self):
+        with tempfile.TemporaryDirectory() as td:
+            seen = set()
+            zbio = io.BytesIO()
+            with zipfile.ZipFile(zbio, "w") as zf:
+                zf.writestr("hello.txt", "world")
+            carve_d = Path(td) / "Carved Files"
+            carve_d.mkdir()
+            self.assertTrue(ff.save_dedup(str(carve_d / "SamplePic.png"), zbio.getvalue(), seen))
+            salv = list((Path(td) / "Reused Cluster Salvaged").glob("SamplePic.zip"))
+            self.assertEqual(len(salv), 1)
+            self.assertIn("DIGITAL FORENSICS &amp; RECOVERY v5.1", ff.WEB_HTML)
+
+
+# ==============================================================================
+# ForensicForge v5.1.1 Evidence Integrity & Review-Hardening Suite (Additive)
+# ==============================================================================
+
+
+class V511EvidenceIntegrityTests(unittest.TestCase):
+    def test_verify_readonly_preserves_paths_and_hashes(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            f_ok = root / "valid.pdf"
+            f_ok.write_bytes(_make_synthetic_pdf())
+            f_bad = root / "broken.pdf"
+            f_bad.write_bytes(b"NOISE%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Count 0 >>\nendobj\n")
+            f_unk = root / "blob.xyzunknown"
+            f_unk.write_bytes(b"\x01\x02\x03\x04opaque")
+            before = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (f_ok, f_bad, f_unk)}
+
+            summary = ff.run_verify(str(root), log_fn=lambda *_: None, read_only=True)
+            after = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (f_ok, f_bad, f_unk)}
+            self.assertEqual(before, after)
+            self.assertFalse((root / "Repaired Openable").exists())
+            self.assertFalse((root / "Corrupt Or Partial").exists())
+            self.assertEqual(summary["status_breakdown"]["VERIFIED"], 1)
+            self.assertEqual(summary["status_breakdown"]["REPAIRED"], 1)
+            self.assertEqual(summary["status_breakdown"]["UNVERIFIED"], 1)
+
+    def test_unverified_extension_not_counted_as_verified(self):
+        ok, status = ff.f5p.validate_file_openable(b"arbitrary unknown data", ".customext")
+        self.assertFalse(ok)
+        self.assertEqual(status, "UNVERIFIED")
+        res = ff.f5p.repair_file_bytes(b"arbitrary unknown data", ".customext")
+        self.assertEqual(res["forensic_status"], "UNVERIFIED")
+        self.assertEqual(res["status"], "unverified")
+
+    def test_checkpoint_job_isolation_incomplete_offset_and_source_identity(self):
+        with tempfile.TemporaryDirectory() as td:
+            st1 = ff.fcp.CheckpointStore(td, "jobA", "a.img", 0, 2, False, source_identity="100:aaaa")
+            st1.mark_block_done(0, ["hash_a1", "hash_a2"], files_saved=2)
+            st1.mark_block_incomplete(2, 123456, ["hash_a3"], files_saved=3)
+            st1.close()
+
+            st2 = ff.fcp.CheckpointStore(td, "jobB", "b.img", 0, 2, False, source_identity="200:bbbb")
+            self.assertEqual(st2.load_seen_hashes(), set())  # Isolated from jobA!
+            self.assertEqual(st2.summary()["unique_hashes"], 0)
+            st2.close()
+
+            # Same jobA resumes with exact incomplete byte offset
+            st1r = ff.fcp.CheckpointStore(td, "jobA", "a.img", 0, 2, False, source_identity="100:aaaa")
+            self.assertEqual(st1r.load_completed_blocks(), {0})
+            self.assertEqual(st1r.load_incomplete_offsets(), {2: 123456})
+            self.assertEqual(st1r.load_seen_hashes(), {"hash_a1", "hash_a2", "hash_a3"})
+            st1r.close()
+
+            # Different source identity must raise ValueError!
+            with self.assertRaises(ValueError):
+                ff.fcp.CheckpointStore(td, "jobA", "a.img", 0, 2, False, source_identity="999:wrong")
+
+    def test_dd_imager_readback_verify_and_cancel_status(self):
+        with tempfile.TemporaryDirectory() as td:
+            src_img = Path(td) / "src.raw"
+            src_img.write_bytes(b"FORENSIC_BLOCK_" * 1024)
+            out_d = Path(td) / "out"
+            dd_p, digest = ff.feb.acquire_forensic_dd_image(str(src_img), str(out_d), max_gb=0, log_fn=lambda *_: None)
+            rep = json.loads(Path(dd_p + ".report.json").read_text(encoding="utf-8"))
+            self.assertEqual(rep["acquisition_status"], "COMPLETED")
+            self.assertEqual(rep["image_readback"], "VERIFIED")
+            self.assertEqual(rep["write_stream_sha256"], rep["readback_sha256"])
+
+            # Cancelled imaging must report CANCELLED_PARTIAL (never COMPLETED)
+            ev = threading.Event()
+            ev.set()
+            dd_c, _ = ff.feb.acquire_forensic_dd_image(str(src_img), str(out_d), max_gb=0, log_fn=lambda *_: None, stop_ev=ev)
+            repc = json.loads(Path(dd_c + ".report.json").read_text(encoding="utf-8"))
+            self.assertEqual(repc["acquisition_status"], "CANCELLED_PARTIAL")
+            self.assertEqual(repc["source_completeness"], "PARTIAL")
+
+    def test_manifest_uses_jsonl_source_offset_not_filename_regex(self):
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            (out / "Carved 1048576_1.png").write_bytes(_make_synthetic_png())
+            (out / "Invoice_2025.pdf").write_bytes(_make_synthetic_pdf())
+            ff._record_artifact_metadata(
+                str(out), "Carved 1048576_1.png",
+                source_image="disk.img", source_offset=1048576,
+                recovered_name="Carved 1048576_1.png", recovery_method="raw_carving",
+                validation_status="VERIFIED",
+            )
+            ff.fea.generate_evidence_manifest(str(out), log_fn=lambda *_: None)
+            csv_txt = (out / "Forensic_Evidence_Manifest.csv").read_text(encoding="utf-8")
+            self.assertIn("Carved 1048576_1.png", csv_txt)
+            self.assertIn(",1048576,", csv_txt)
+            self.assertIn("Invoice_2025.pdf", csv_txt)
+            self.assertIn(",unknown,", csv_txt)  # Must NOT invent offset 2025!
+
+    def test_scope_blocks_host_live_triage_on_image_only(self):
+        self.assertEqual(ff._resolve_scope("evidence.dd", "auto"), "image-only")
+        self.assertEqual(ff._resolve_scope(r"\\.\J:", "auto"), "volume-only")
+        self.assertEqual(ff._resolve_scope("evidence.img", "live-triage"), "live-triage")
+        with tempfile.TemporaryDirectory() as td:
+            img = Path(td) / "disk.img"
+            img.write_bytes(b"\x00" * 65536)
+            out = Path(td) / "out"
+            out.mkdir()
+            with patch.object(ff.flo, "collect_live_system_triage") as m_live, \
+                 patch.object(ff.flo, "extract_windows_vss_browser_reg") as m_vss:
+                ff.run_full_scan(
+                    str(img), str(out), 0, 1, log_fn=lambda *_: None,
+                    opts={"fs": False, "undelete": False, "entropy": False, "carve": False, "ioc": True, "browser": False, "verify": False},
+                    scope="image-only",
+                )
+                m_live.assert_not_called()
+                m_vss.assert_not_called()
+
+    def test_repair_dry_run_and_preserve_originals_history(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bp = root / "Broken.pdf"
+            orig_bytes = b"NOISE%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Count 0 >>\nendobj\n"
+            bp.write_bytes(orig_bytes)
+            orig_sha = hashlib.sha256(orig_bytes).hexdigest()
+
+            dr = ff.f5p.auto_repair_and_verify_dir(str(root), log_fn=lambda *_: None, dry_run=True)
+            self.assertEqual(dr["auto_repaired"], 1)
+            self.assertFalse((root / "Repaired Openable").exists())
+            self.assertFalse((root / "Repair History.json").exists())
+
+            pr = ff.f5p.auto_repair_and_verify_dir(str(root), log_fn=lambda *_: None, read_only=False, preserve_originals=True, workers=4)
+            self.assertEqual(pr["auto_repaired"], 1)
+            self.assertEqual(hashlib.sha256(bp.read_bytes()).hexdigest(), orig_sha)  # Original preserved!
+            self.assertTrue((root / "Repaired Openable" / "Broken.pdf").is_file())
+            hist = json.loads((root / "Repair History.json").read_text(encoding="utf-8"))
+            self.assertEqual(hist["actions"][0]["original_sha256"], orig_sha)
+            self.assertNotEqual(hist["actions"][0]["repaired_sha256"], orig_sha)
+            self.assertTrue(hist["actions"][0]["original_preserved"])

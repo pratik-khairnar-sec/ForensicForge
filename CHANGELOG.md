@@ -1,5 +1,21 @@
 # Changelog
 
+## [5.1.1] - 2026-12-25
+### Added (Evidence Integrity, Inline Repair & Performance Hardening)
+- **Inline Extraction-Time Auto-Repair:** Wired `forensic_v5_repair_and_names` directly into `save_dedup()` (all 15+ carvers, tar, extra carvers, headerless carvers), `undelete_exfat_entries()`, and `undelete_fat32_entries()`. Missing-`%%EOF` PDF carve candidates now pass directly to `repair_pdf()`.
+- **Evidence-Preserving Read-Only `--mode verify` & Parallel `--mode repair`:**
+  - `--mode verify` is now strictly read-only (zero file moves, renames, or mutations; outputs `ForensicForge Verification Report.json`).
+  - `--mode repair` defaults to `preserve_originals=True`, runs across CPU cores with `ThreadPoolExecutor`, supports `--dry-run` and optional `--quarantine`, and logs dual `original_sha256` + `repaired_sha256` in `Repair History.json`.
+- **Honest 8-Status Taxonomy:** Unsupported extensions return `UNVERIFIED` instead of `True, "unchecked_ext"`. Every artifact receives `VERIFIED`, `REPAIRED`, `PARTIAL`, `CORRUPTED`, `UNVERIFIED`, `TYPE_MISMATCH`, `READ_ERROR`, or `EMPTY`.
+- **Structured Artifact Metadata Manifest:** Writes `ForensicForge Artifact Metadata.jsonl` at extraction time (`artifact_id`, `source_image`, `source_offset`, `recovery_method`, `validation_status`, `sha256`); `generate_evidence_manifest()` reads it instead of broken filename regex `r"_(\d+)\."`.
+- **Host vs. Image Scope Separation (`--scope`):** Added `--scope {auto, image-only, volume-only, physical-disk, live-triage, case-review}`. Default image/volume runs never execute host live triage or VSS/browser collection.
+- **Bad-Sector `.dd` Imager + Read-Back SHA-256:** Progressive retry (`4 MB → 64 KB → 4 KB → sector_size`), `*.badsectors.json`, `*.report.json` with UTC start/end timestamps, independent read-back SHA-256 verification, and `COMPLETED` / `COMPLETED_WITH_ERRORS` / `CANCELLED_PARTIAL` status.
+- **JSON & Text Trailing-Null Auto-Repair:** Added `json.JSONDecoder().raw_decode()` trimming and trailing null stripping for HTML/XML/TXT/MD/PY/JS/CSS/CSV.
+### Fixed
+- **Checkpoint/Resume Accuracy:** Job-scoped `seen_hashes` (`WHERE job_key=?`), `source_identity` mismatch rejection, `incomplete_blocks` exact byte-offset tracking, `conn.close()` on mismatch error, and guard preventing `mark_block_done()` when interrupted by `stop_ev`.
+- **NTFS Undelete & Carve Speed:** Enforced `fixup_ok`, restored `$STANDARD_INFORMATION` `mtime`/`atime` timestamps, removed catastrophic `(?:\x00|^)` backtracking in `run_carve()` `#13`/`#15`, replaced 8-byte Python loop in `parse_ntfs_usnjrnl_records()` with C-level `buf.find()`, and added zero-block skipping in `turbo_scan_and_hunt()`.
+- **E2E Self-Test & Polish:** Replaced dummy PNG bytes with a real CRC-32 `1×1` PNG and excluded `Corrupt Or Partial` / `Quarantine`. Cleaned opening module docstring, `WEB_HTML` `v5.1.1` labels, README (`24` engines, live `1–5 GB` benchmarks, honest Ubuntu CI note), and expanded `test_recovery.py` to **`66`** tests (`66/66` local Win/Kali).
+
 ## [5.1.0] - 2026-12-25
 ### Added (Engine #24 — 100% Additive, Zero v1–v5 Features Removed)
 - **Auto-Repair, Real-Open Validator & Original-Name Engine (`forensic_v5_repair_and_names`, `--mode repair`):**
