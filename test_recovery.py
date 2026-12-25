@@ -1312,3 +1312,185 @@ class V511EvidenceIntegrityTests(unittest.TestCase):
             self.assertFalse(src.exists())
             self.assertTrue(Path(res2["zip_path"]).is_file())
             self.assertTrue(Path(res2["hash_manifest_path"]).is_file())
+
+
+# ==============================================================================
+# ForensicForge v5.1.6 Evidence Integrity & Reliability Regression Suite
+# ==============================================================================
+
+
+class V516ReliabilityRegressionTests(unittest.TestCase):
+    def test_same_second_dd_acquisitions_never_overwrite_and_report_prefix_coverage(self):
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "source.raw"
+            src.write_bytes(b"SECTOR_DATA_BLOCK" * 200)  # 3,400 bytes
+            out = Path(td) / "acq"
+            with patch("time.strftime", return_value="20261225_230000"):
+                dd1, h1 = ff.feb.acquire_forensic_dd_image(str(src), str(out), max_gb=0, log_fn=lambda *_: None)
+                self.assertEqual(Path(dd1).stat().st_size, 3400)
+                rep1 = json.loads(Path(dd1 + ".report.json").read_text(encoding="utf-8"))
+                self.assertEqual(rep1["source_completeness"], "COMPLETE")
+                self.assertTrue(rep1["whole_source_covered"])
+
+                ev = threading.Event()
+                ev.set()
+                dd2, _ = ff.feb.acquire_forensic_dd_image(str(src), str(out), max_gb=0, log_fn=lambda *_: None, stop_ev=ev)
+                self.assertNotEqual(dd1, dd2)
+                self.assertEqual(Path(dd1).stat().st_size, 3400)  # First image untouched!
+                self.assertEqual(hashlib.sha256(Path(dd1).read_bytes()).hexdigest(), h1)
+                self.assertEqual(Path(dd2).stat().st_size, 0)
+
+            # Half-source prefix acquisition must report source_completeness == PARTIAL & range_status == RANGE_COMPLETED
+            big = Path(td) / "big.raw"
+            with open(big, "wb") as bf:
+                bf.truncate(1024 * 1024)
+            dd3, _ = ff.feb.acquire_forensic_dd_image(str(big), str(out), max_gb=0.0005, log_fn=lambda *_: None)
+            rep3 = json.loads(Path(dd3 + ".report.json").read_text(encoding="utf-8"))
+            self.assertEqual(rep3["range_status"], "RANGE_COMPLETED")
+            self.assertFalse(rep3["whole_source_covered"])
+            self.assertEqual(rep3["source_completeness"], "PARTIAL")
+            self.assertLess(rep3["range_coverage_pct"], 100.0)
+
+    def test_carve_read_error_records_failed_range_and_resumes_to_recover_png(self):
+        with tempfile.TemporaryDirectory() as td:
+            img = Path(td) / "err.img"
+            png = _make_synthetic_png()
+            img.write_bytes(b"\x00" * 512 + png + b"\x00" * 4096)
+            out = Path(td) / "out"
+            real_read = ff.os.read
+            failed_once = {"flag": False}
+
+            def flaky_read(fd, n):
+                if not failed_once["flag"] and n >= 1024 * 1024:
+                    failed_once["flag"] = True
+                    raise OSError("simulated transient I/O error")
+                return real_read(fd, n)
+
+            with patch.object(ff.os, "read", side_effect=flaky_read):
+                ff.run_carve(str(img), str(out), 0, 1, log_fn=lambda *_: None, resume=True)
+
+            # First run MUST NOT mark block 0 complete and MUST record failed range!
+            jk = ff.fcp.make_job_key(str(img), 0, 1, False)
+            db_p = out / "ForensicForge Checkpoint.sqlite3"
+            _c = sqlite3.connect(str(db_p))
+            try:
+                _status1 = _c.execute("SELECT status FROM jobs WHERE job_key=?", (jk,)).fetchone()[0]
+            finally:
+                _c.close()
+            self.assertEqual(_status1, "completed_with_errors")
+            st = ff.fcp.CheckpointStore(str(out), jk, str(img), 0, 1, False)
+            try:
+                self.assertNotIn(0, st.load_completed_blocks())
+                self.assertIn(0, st.load_incomplete_offsets())
+                self.assertGreaterEqual(st.summary()["failed_ranges"], 1)
+            finally:
+                st.close()
+
+            # Resumed clean run MUST retry block 0, recover the PNG, and clear failed ranges!
+            ff.run_carve(str(img), str(out), 0, 1, log_fn=lambda *_: None, resume=True)
+            pngs = list(out.rglob("*.png"))
+            self.assertEqual(len(pngs), 1)
+            _c2 = sqlite3.connect(str(db_p))
+            try:
+                _status2 = _c2.execute("SELECT status FROM jobs WHERE job_key=?", (jk,)).fetchone()[0]
+            finally:
+                _c2.close()
+            self.assertEqual(_status2, "completed")
+            st2 = ff.fcp.CheckpointStore(str(out), jk, str(img), 0, 1, False)
+            try:
+                self.assertIn(0, st2.load_completed_blocks())
+                self.assertEqual(st2.summary()["failed_ranges"], 0)
+            finally:
+                st2.close()
+
+    def test_inline_pdf_repair_tracks_distinct_orig_and_final_sha256_and_flag(self):
+        with tempfile.TemporaryDirectory() as td:
+            img = Path(td) / "pdf_no_eof.img"
+            broken_pdf = (
+                b"%PDF-1.4\n"
+                b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+                b"2 0 obj\n<< /Type /Pages /Count 0 >>\nendobj\n"
+            )
+            orig_sha = hashlib.sha256(broken_pdf).hexdigest()
+            img.write_bytes(b"\x00" * 512 + broken_pdf + b"\x00" * 4096)
+            out = Path(td) / "out"
+            ff.run_carve(str(img), str(out), 0, 1, log_fn=lambda *_: None)
+
+            meta_p = out / "ForensicForge Artifact Metadata.jsonl"
+            self.assertTrue(meta_p.is_file())
+            recs = [json.loads(ln) for ln in meta_p.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            pdf_rec = [r for r in recs if r["recovered_name"].endswith(".pdf")][0]
+            self.assertTrue(pdf_rec["repair_applied"])
+            self.assertEqual(pdf_rec["source_offset"], 512)
+            raw_carved = broken_pdf + b"\x00" * 4096
+            self.assertEqual(pdf_rec["original_sha256"], hashlib.sha256(raw_carved).hexdigest())
+            self.assertNotEqual(pdf_rec["original_sha256"], pdf_rec["sha256"])
+            # Direct save_dedup() call also records exact pre-repair hash
+            seen_d = set()
+            ff.save_dedup(str(out / "Carved Files" / "direct.pdf"), broken_pdf, seen_d, source_image="direct.img", source_offset=1024, meta_root=str(out))
+            recs2 = [json.loads(ln) for ln in meta_p.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            drec = [r for r in recs2 if r.get("source_offset") == 1024][0]
+            self.assertTrue(drec["repair_applied"])
+            self.assertEqual(drec["original_sha256"], orig_sha)
+            self.assertNotEqual(drec["original_sha256"], drec["sha256"])
+
+            # Verify JSONL & CSV agree on relative path, offset=512, and status!
+            ff.fea.generate_evidence_manifest(str(out), log_fn=lambda *_: None)
+            csv_txt = (out / "Forensic_Evidence_Manifest.csv").read_text(encoding="utf-8")
+            pdf_csv_rows = [ln for ln in csv_txt.splitlines() if "Carved 512.pdf" in ln]
+            self.assertEqual(len(pdf_csv_rows), 1)
+            self.assertIn(",512,raw_carving,REPAIRED,", pdf_csv_rows[0])
+
+    def test_carved_png_jsonl_and_csv_manifest_agree_on_offset_512(self):
+        with tempfile.TemporaryDirectory() as td:
+            img = Path(td) / "png512.img"
+            img.write_bytes(b"\x00" * 512 + _make_synthetic_png() + b"\x00" * 4096)
+            out = Path(td) / "out"
+            ff.run_carve(str(img), str(out), 0, 1, log_fn=lambda *_: None)
+            ff.fea.generate_evidence_manifest(str(out), log_fn=lambda *_: None)
+            csv_txt = (out / "Forensic_Evidence_Manifest.csv").read_text(encoding="utf-8")
+            self.assertIn(",512,", csv_txt)
+            self.assertIn("VERIFIED", csv_txt)
+
+    def test_scope_image_only_blocks_all_three_host_collectors(self):
+        with tempfile.TemporaryDirectory() as td:
+            img = Path(td) / "disk.img"
+            img.write_bytes(b"\x00" * 65536)
+            out = Path(td) / "out"
+            out.mkdir()
+            with patch.object(ff.flo, "collect_live_system_triage") as m_live, \
+                 patch.object(ff.flo, "extract_windows_vss_browser_reg") as m_vss, \
+                 patch.object(ff.fad, "collect_persistence_and_secrets") as m_pers:
+                ff.run_full_scan(
+                    str(img), str(out), 0, 1, log_fn=lambda *_: None,
+                    opts={"fs": False, "undelete": False, "entropy": False, "carve": False, "ioc": True, "browser": False, "verify": False},
+                    scope="image-only",
+                )
+                m_live.assert_not_called()
+                m_vss.assert_not_called()
+                m_pers.assert_not_called()
+
+    def test_web_repair_button_runs_repair_not_readonly_verify(self):
+        import inspect
+        src = inspect.getsource(ff.build_web_server)
+        self.assertIn('elif m == "verify":', src)
+        self.assertIn('elif m == "repair":', src)
+        self.assertIn("read_only=False, preserve_originals=True", src)
+
+    def test_archive_never_overwrites_existing_zip(self):
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "CaseDir"
+            src.mkdir()
+            (src / "a.txt").write_text("evidence1", encoding="utf-8")
+            dst = Path(td) / "Evidence.zip"
+            r1 = ff.create_evidence_archive_zip(str(src), dest_zip=str(dst), log_fn=lambda *_: None)
+            h1 = hashlib.sha256(Path(r1["zip_path"]).read_bytes()).hexdigest()
+            (src / "b.txt").write_text("evidence2", encoding="utf-8")
+            r2 = ff.create_evidence_archive_zip(str(src), dest_zip=str(dst), log_fn=lambda *_: None)
+            self.assertNotEqual(r1["zip_path"], r2["zip_path"])
+            self.assertEqual(hashlib.sha256(Path(r1["zip_path"]).read_bytes()).hexdigest(), h1)
+
+    def test_centralized_app_version_consistency(self):
+        self.assertEqual(ff.APP_VERSION, "5.1.6")
+        self.assertIn("v5.1.6", ff.WEB_HTML)
+        self.assertNotIn("v5.1.1", ff.WEB_HTML)

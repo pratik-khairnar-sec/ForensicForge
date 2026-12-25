@@ -36,7 +36,7 @@ cd ForensicForge
 python ForensicForge.py --mode audit --no-banner
 ```
 
-**Windows download** · The [v5.1.5 release](https://github.com/pratik-khairnar-sec/ForensicForge/releases/tag/v5.1.5) includes `ForensicForge.exe` and `SHA256SUMS.txt`. Compare the downloaded executable's SHA-256 with the published value before launching it. [Windows, Linux, WSL2 and Docker notes](docs/REFERENCE.md#installation-options)
+**Windows download** · The [v5.1.6 release](https://github.com/pratik-khairnar-sec/ForensicForge/releases/tag/v5.1.6) includes `ForensicForge.exe` and `SHA256SUMS.txt`. Compare the downloaded executable's SHA-256 with the published value before launching it. [Windows, Linux, WSL2 and Docker notes](docs/REFERENCE.md#installation-options)
 
 ### Try a nine-byte recovery
 
@@ -88,8 +88,10 @@ The terminal wizard opens with `python ForensicForge.py`. Press **H** for the of
 
 ## Project
 
-The [v5.1.5 release](https://github.com/pratik-khairnar-sec/ForensicForge/releases/tag/v5.1.5) includes 24 runtime engines and 43 CLI modes. [Validation notes](docs/VALIDATION.md) distinguish the automated test results from local measurements and list reproducible checks for the next release.
+The [v5.1.6 release](https://github.com/pratik-khairnar-sec/ForensicForge/releases/tag/v5.1.6) includes 24 runtime engines and 43 CLI modes. [Validation notes](docs/VALIDATION.md) distinguish the automated test results from local measurements and list reproducible checks for the next release.
 
 [Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/pratik-khairnar-sec/ForensicForge/issues/new/choose) · [Report a security concern privately](SECURITY.md) · [Roadmap](docs/VALIDATION.md#roadmap)
+
+**Container package** · `docker pull ghcr.io/pratik-khairnar-sec/forensicforge:latest` ([GitHub Packages](https://github.com/users/pratik-khairnar-sec/packages/container/package/forensicforge))
 
 Created by [Pratik Sanjay Khairnar](https://github.com/pratik-khairnar-sec) · [Portfolio](https://pratikkhairnarsec.web.app/) · [X](https://x.com/PratikSec) · [MIT license](LICENSE)

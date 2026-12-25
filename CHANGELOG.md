@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.1.6] - 2026-12-25
+### Fixed (Evidence Integrity, Reliability & CI Hardening — All P0/P1 Findings from `docs/VALIDATION.md`)
+- **Collision-Safe Disk Imaging & Whole-Source Coverage (`forensic_enterprise_bridges`):** `acquire_forensic_dd_image()` now reserves unique `.dd` filenames (`_1`, `_2`, ...) via `O_EXCL`, writes to `.part` until finalize so cancelling a second acquisition can never truncate an earlier image, and reports `source_size_bytes`, `range_status` (`RANGE_COMPLETED` vs `COMPLETED`), `whole_source_covered`, `range_coverage_pct`, and honest `source_completeness` (`COMPLETE` vs `PARTIAL`).
+- **Exact Resume After Read Errors (`run_carve` + `forensic_checkpoint`):** Read errors (`OSError` / `MemoryError`) now persist `failed_ranges`, mark the block incomplete at the first failed offset (`status='completed_with_errors'`), never skip failed blocks on resume, and clear resolved failed ranges once retried cleanly. Fixed checkpoint `seen_hashes` hex-to-bytes restore.
+- **True Pre-Repair SHA-256 & `repair_applied` Flag (`save_dedup` + PDF Carver):** Computes `original_sha256` before inline auto-repair, writes distinct `original_sha256` vs `sha256`, preserves `repair_applied=True` across missing-`%%EOF` PDF carves, and passes explicit `meta_root=out_dir` across all 14 carver paths.
+- **JSONL ↔ CSV Manifest Synchronization (`forensic_evidence_analyzer` + `_infer_vault_root`):** Fixed nested-vs-single-level vault-root inference (so `Repaired Openable/` metadata lands inside `out_dir`, not one folder above) and normalized path separators in `generate_evidence_manifest()`.
+- **Complete `image-only` Scope Isolation (`run_full_scan`):** Gated `fad.collect_persistence_and_secrets()` behind `eff_scope == "live-triage"` so host `~/.ssh`, `/etc/crontab`, and `/var/log/auth.log` are never touched during image/volume analysis.
+- **Web UI `Auto-Repair + Names` Button Fix:** Split `verify` (`read_only=True`) from `repair` (`read_only=False, preserve_originals=True`) inside `build_web_server()`.
+- **Collision-Safe Evidence Archives (`create_evidence_archive_zip`):** Allocates unique `_1`, `_2`, ... archive + manifest paths instead of overwriting an existing `.zip`.
+- **Centralized Version Management:** Added `APP_VERSION = "5.1.6"` and aligned `WEB_HTML`, banner, TUI, and Help manual labels.
+- **3-OS CI Matrix + Automated GHCR Publishing:** Upgraded `.github/workflows/ci.yml` to `ubuntu`/`windows`/`macos` × (`minimal` + `full` with `cryptography`) and added `.github/workflows/publish-ghcr.yml` for automated `ghcr.io/pratik-khairnar-sec/forensicforge` container releases. Expanded `test_recovery.py` to **`79`** regression tests.
+
 ## [5.1.5] - 2026-12-25
 ### Added & Changed (Secure Erase & Format — NIST SP 800-88 Rev. 1)
 - **Unrecoverable Multi-Pass Sanitization (`forensic_sanitizer`):** Renamed `HARD RESET / FACTORY WIPE` → **`SECURE ERASE & FORMAT (NIST SP 800-88 Rev. 1)`** across TUI, GUI Tab 3, CLI, and Help manual.
