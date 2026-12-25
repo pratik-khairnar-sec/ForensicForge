@@ -1,5 +1,5 @@
 r"""
-ForensicForge v5.1.1 — Digital Forensics, Inline Auto-Repair & Raw Data Recovery Suite
+ForensicForge v5.1.3 — Digital Forensics, Inline Auto-Repair & Raw Data Recovery Suite
 Author: Pratik Sanjay Khairnar (@pratikkhairnarsec)
 License: MIT
 
@@ -2886,7 +2886,7 @@ def print_cli_banner():
 {C}{B} / __/ / /_/ / /  /  __/ / / (__  ) / /___{C}/ __/ / /_/ / /  / /_/ /  __/{RST}
 {C}{B}/_/    \\____/_/   \\___/_/ /_/____/_/\\___/{C}/_/    \\____/_/   \\__, /\\___/ {RST}
 {C}{B}                                                         /____/       {RST}
-  {W}{B}ForensicForge v5.1.1{RST}  {D}·{RST}  {G}Digital Forensics & Raw Data Recovery{RST}
+  {W}{B}ForensicForge v5.1.3{RST}  {D}·{RST}  {G}Digital Forensics & Raw Data Recovery{RST}
   {D}Author:{RST} {P}@pratikkhairnarsec{RST}  {D}·{RST}  {C}136 Signatures{RST}  {D}·{RST}  {W}24 Engines · Windows & Kali{RST}
 """)
 
@@ -2960,9 +2960,10 @@ def run_kali_tui():
 
     _eng_all = (fde, flo, fec, feb, fea, fad, fit, fce, fmc, fts, frl, fsz, fcp, fic, fvf, fps, f4c, f4w, f4b, f5a, f5d, f5c, f5r, f5p)
     _eng_ok = sum(1 for _m in _eng_all if _m)
-    priv = f"{G}● Root / Admin{RST}" if is_admin() else f"{Y}● Standard User{RST} {D}(sudo for raw /dev/sdX){RST}"
+    priv_hint = "(Run as Admin for raw \\\\.\\)" if IS_WIN else "(sudo for raw /dev/sdX)"
+    priv = f"{G}● Root / Admin{RST}" if is_admin() else f"{Y}● Standard User{RST} {D}{priv_hint}{RST}"
     _box(
-        f"{M}{B}ForensicForge v5.1.1{RST}",
+        f"{M}{B}ForensicForge v5.1.3{RST}",
         [
             f"{W}{B}Digital Forensics & Raw Data Recovery{RST}   {D}·{RST}   {G}✓ {_eng_ok}/{len(_eng_all)} Engines Ready{RST}",
             f"{D}Environment:{RST} {C}{'Windows' if IS_WIN else 'Kali / Linux'}{RST}   {D}Privilege:{RST} {priv}",
@@ -2970,6 +2971,48 @@ def run_kali_tui():
         bcol=M,
     )
     print()
+
+    def _run_hard_reset_wizard(drives):
+        print()
+        _box(
+            f"{R}{B}HARD RESET / FACTORY WIPE WORKFLOW{RST}",
+            [
+                f"{Y}This mode permanently erases data on the selected target drive.{RST}",
+                f"{D}OS boot drive (C:) is protected · Default wipe method is 'no' (safe cancel).{RST}",
+            ],
+            bcol=R,
+        )
+        if not drives:
+            print(f"  {Y}No drives available to wipe.{RST}\n")
+            return
+        for idx, d in enumerate(drives, 1):
+            tag = f"{Y}[USB]{RST}" if "Removable" in d["label"] or "USB" in d["label"] else f"{C}[DSK]{RST}"
+            print(f"  {B}{W}[{idx:>2}]{RST} {tag} {W}{d['label']}{RST}  {D}({d['device']}){RST}")
+        print()
+        wsel = input(f"  {R}Drive # to Hard Reset / Wipe (1..{len(drives)}, blank = cancel):{RST} ").strip()
+        if not wsel or not wsel.isdigit() or not (1 <= int(wsel) <= len(drives)):
+            print(f"  {G}Hard reset cancelled.{RST}\n")
+            return
+        wd = drives[int(wsel) - 1]
+        wdev, wgb = wd["device"], wd["size_gb"]
+        if re.search(r"(?:^|[\\/])C:$", wdev, re.IGNORECASE):
+            print(f"  {R}BLOCKED: OS boot drive {wdev} cannot be wiped.{RST}\n")
+            return
+        print(f"  {Y}Selected for Hard Reset: {wdev} ({wgb} GB){RST}")
+        wmode = input(f"  {Y}Wipe method (no/clear/purge) [no]:{RST} ").strip().lower() or "no"
+        if wmode not in ("clear", "purge"):
+            print(f"  {G}Hard reset cancelled (wipe method='{wmode}').{RST}\n")
+            return
+        passes = input(f"  {Y}Passes [1]:{RST} ").strip()
+        p_int = int(passes) if passes.isdigit() else 1
+        tok = input(f"  {R}Type CONFIRM_SANITIZE to authorize wipe on {wdev}:{RST} ").strip()
+        if tok != "CONFIRM_SANITIZE":
+            print(f"  {G}Hard reset cancelled (confirmation token mismatch).{RST}\n")
+            return
+        if not _wsl_bridge_if_needed(wdev, "sanitize", DEFAULT_OUT_DIR, 0, wgb, False, wipe_method=wmode, wipe_passes=p_int, confirm_wipe=tok):
+            if fsz:
+                fsz.sanitize_device_nist800_88(wdev, size_gb=wgb, passes=p_int, mode=wmode, confirm_token=tok, log_fn=print)
+        print()
 
     def _select_target():
         drives = list_all_drives()
@@ -2981,8 +3024,16 @@ def run_kali_tui():
         else:
             rows.append(f"{Y}No drives auto-detected.{RST}")
         rows.append(f"{B}{M}[ M]{RST} {C}[IMG]{RST} Mount custom .img / .dd / .raw   {D}|  [R] Refresh Drives{RST}")
-        rows.append(f"{B}{R}[ W]{RST} {Y}[RST]{RST} Hard Reset / Wipe Drive {D}(NIST SP 800-88 clear/purge · OS-drive protected){RST}")
         _box(f"{C}{B}STEP 1 :: SELECT TARGET DRIVE OR MEDIA{RST}", rows, bcol=C)
+        print()
+        _box(
+            f"{R}{B}HARD RESET / FACTORY WIPE (SEPARATE MODE){RST}",
+            [
+                f"{B}{R}[ W]{RST} {Y}[RST]{RST} {W}Securely wipe a USB / SD / SSD{RST} {D}(NIST SP 800-88 clear / purge){RST}",
+                f"{D}Separate workflow · OS drive (C:) blocked · Default: no · Requires CONFIRM_SANITIZE{RST}",
+            ],
+            bcol=R,
+        )
         print()
         while True:
             try:
@@ -2994,32 +3045,7 @@ def run_kali_tui():
             if sel.lower() in ("r", "d"):
                 return _select_target()
             if sel.lower() == "w":
-                if not drives:
-                    print(f"  {Y}No drives available to wipe.{RST}")
-                    continue
-                wsel = input(f"  {R}Drive # to Hard Reset / Wipe (1..{len(drives)}, blank = cancel):{RST} ").strip()
-                if not wsel or not wsel.isdigit() or not (1 <= int(wsel) <= len(drives)):
-                    print(f"  {G}Hard reset cancelled.{RST}")
-                    continue
-                wd = drives[int(wsel) - 1]
-                wdev, wgb = wd["device"], wd["size_gb"]
-                if re.search(r"(?:^|[\\/])C:$", wdev, re.IGNORECASE):
-                    print(f"  {R}BLOCKED: OS boot drive {wdev} cannot be wiped.{RST}")
-                    continue
-                print(f"  {Y}Selected for Hard Reset: {wdev} ({wgb} GB){RST}")
-                wmode = input(f"  {Y}Wipe method (no/clear/purge) [no]:{RST} ").strip().lower() or "no"
-                if wmode not in ("clear", "purge"):
-                    print(f"  {G}Hard reset cancelled (wipe method='{wmode}').{RST}")
-                    continue
-                passes = input(f"  {Y}Passes [1]:{RST} ").strip()
-                p_int = int(passes) if passes.isdigit() else 1
-                tok = input(f"  {R}Type CONFIRM_SANITIZE to authorize wipe on {wdev}:{RST} ").strip()
-                if tok != "CONFIRM_SANITIZE":
-                    print(f"  {G}Hard reset cancelled (confirmation token mismatch).{RST}")
-                    continue
-                if not _wsl_bridge_if_needed(wdev, "sanitize", DEFAULT_OUT_DIR, 0, wgb, False, wipe_method=wmode, wipe_passes=p_int, confirm_wipe=tok):
-                    if fsz:
-                        fsz.sanitize_device_nist800_88(wdev, size_gb=wgb, passes=p_int, mode=wmode, confirm_token=tok, log_fn=print)
+                _run_hard_reset_wizard(drives)
                 return _select_target()
             if sel.lower() == "m":
                 img = input(f"  {C}Enter full path to .img/.dd/.raw or device:{RST} ").strip()

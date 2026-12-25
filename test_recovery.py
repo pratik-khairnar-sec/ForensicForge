@@ -1202,8 +1202,9 @@ class V511EvidenceIntegrityTests(unittest.TestCase):
         import inspect
         src = inspect.getsource(ff.run_kali_tui)
         step1_part, step3_part = src.split("STEP 3 :: SELECT MODULES", 1)
+        self.assertIn("HARD RESET / FACTORY WIPE (SEPARATE MODE)", step1_part)
+        self.assertIn("HARD RESET / FACTORY WIPE WORKFLOW", step1_part)
         self.assertIn("[ W]", step1_part)
-        self.assertIn("Hard Reset / Wipe Drive", step1_part)
         self.assertIn("CONFIRM_SANITIZE", step1_part)
         self.assertNotIn("do_wipe", step3_part)
         self.assertNotIn("sanitize_device_nist800_88", step3_part)
