@@ -1582,6 +1582,43 @@ class ImageResumeTests(unittest.TestCase):
         csv = (self.out / "Forensic_Evidence_Manifest.csv").read_text(encoding="utf-8")
         self.assertIn(",512,raw_carving,", csv)
 
+    def test_delegated_carvers_record_repeated_offsets(self):
+        import bz2
+        archive = bz2.compress(b"Sample archive contents" * 20)
+        document = (b"# Read me\n" + b"Sample recovered document. " * 25)[:512]
+        self.image.write_bytes(b"".join(item.ljust(1024, bytes(1))
+                                        for item in (archive, document, archive, document)))
+        self.carve()
+        self.assertEqual(len(list(self.out.rglob("*.bz2"))), 1)
+        self.assertEqual(len(list(self.out.rglob("*.md"))), 1)
+        offsets = {}
+        for name in ("ForensicForge Artifact Metadata.jsonl", "ForensicForge Additional Locations.jsonl"):
+            for line in (self.out / name).read_text(encoding="utf-8").splitlines():
+                row = json.loads(line)
+                offsets.setdefault(row["sha256"], set()).add(row["source_offset"])
+        self.assertEqual(offsets[hashlib.sha256(archive).hexdigest()], {0, 2048})
+        self.assertEqual(offsets[hashlib.sha256(document).hexdigest()], {1024, 3072})
+        report = (self.out / "Forensic Recovery Report.txt").read_text(encoding="utf-8")
+        self.assertIn("Raw carving unique files: 2", report)
+        self.assertIn("Raw carving source occurrences: 4", report)
+
+    def test_short_device_tail_can_clear_a_larger_failed_request(self):
+        # Treat the disposable file as a device without a known file size.
+        store = ff.fcp.CheckpointStore(str(self.out), self.job, str(self.image), 0, 1)
+        try:
+            store.record_failed_range(1024, 1024**2, "transient")
+            store.mark_block_incomplete(0, 1024)
+        finally:
+            store.close()
+        isfile = ff.os.path.isfile
+
+        def simulate_device(path):
+            return False if path == str(self.image) else isfile(path)
+
+        with patch.object(ff.os.path, "isfile", side_effect=simulate_device):
+            self.carve()
+        self.assert_recovered()
+
     def test_cancel_after_read_error_retries_earliest_failure(self):
         stop = threading.Event()
         read = ff.os.read
