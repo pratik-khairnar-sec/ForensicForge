@@ -35,7 +35,7 @@ python ForensicForge.py --mode audit --no-banner
 python -c "import ForensicForge as ff; ff.fit.run_synthetic_self_test()"
 ```
 
-Record passed, skipped and failed tests separately. The [workflow](.github/workflows/ci.yml) runs Python 3.12 on Ubuntu, Windows and macOS. Automatic runs use macOS 26 on Intel. Select **Use Apple silicon** in a manual workflow run to exercise the ARM runner pool. Each runner has a minimal configuration and a full configuration that installs `cryptography`. Include the platform and dependency set with each result. The [validation guide](docs/VALIDATION.md) includes a smaller recovery-focused selection and benchmark procedure.
+Record passed, skipped and failed tests separately. The [workflow](.github/workflows/ci.yml) runs Python 3.12 on Ubuntu, Windows and macOS. Automatic runs use macOS 26 on Intel. Select **Use Apple silicon** in a manual workflow run to exercise the ARM runner pool. Each OS has a minimal configuration and a full configuration that installs `cryptography`. Both macOS checks run on the same machine. The minimal check uses `python -S` to exclude site packages. Include the platform and dependency set with each result. The [validation guide](docs/VALIDATION.md) includes a smaller recovery-focused selection and benchmark procedure.
 
 ## Open a pull request
 
