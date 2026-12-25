@@ -1,5 +1,41 @@
 # Changelog
 
+## [5.0.0] - 2026-12-25
+### Added (100% Additive — Zero v1–v4 Features Removed)
+- **Windows Recycle Bin (`$I`) & Linux/macOS DFIR Triage (`forensic_v5_win_linux_artifacts`):**
+  - `--mode recycle`: Parses Win7/8 v1 (`544 B`) & Win10/11 v2 (`$I*`) metadata (original path, byte size, UTC deletion time).
+  - `--mode linux-audit`: Scans SSH `authorized_keys`, `cron`, suspicious `systemd` services, `auth.log`/`secure` SSH login events, `.bash_history`/`.zsh_history`, and macOS `LaunchAgents`/`LaunchDaemons` `.plist` files.
+- **Malicious Document, Email & Ransomware Triage (`forensic_v5_doc_email_ransom`):**
+  - `--mode doc-triage`: PDF (`/JavaScript`, `/JS`, `/OpenAction`, `/AA`, `/Launch`, `/EmbeddedFile`, `/XFA`, `/URI`) & OOXML Office (`vbaProject.bin`, external template injection `TargetMode="External"`, embedded OLE, `DDEAUTO`) risk scorer.
+  - `--mode email`: `.eml` parser (`From`/`Reply-To` spoofing mismatch, relay hop chain, `SPF`/`DKIM`/`DMARC` verdicts, URLs, attachment `SHA-256`).
+  - `--mode ransom`: Ransom note filename detection, known ransomware extension bursts (`.lockbit`, `.akira`, `.alphv`, `.blackcat`, etc.), and Shannon entropy spikes.
+- **Cloud & Container Secret Auditor (`forensic_v5_cloud_container`, `--mode cloud-audit`):** Detects exposed AWS/GitHub/private-key/kubeconfig/DB secrets and container `overlay2` markers with **strict value redaction** (`<REDACTED sha256:... len:...>`).
+- **Unified Offline Master Dashboard (`forensic_v5_case_report`, `--mode dashboard`):** Aggregates all 16 JSON report artifacts into one XSS-escaped, zero-CDN HTML case dashboard (`ForensicForge v5.0 Master Dashboard.html`).
+- **Full Web UI v5 Control Bar & TCP RST Fix:** Exposed all v3–v5 modes as authenticated buttons in `--mode web` (`X-ForensicForge-Token` + `Host`/`Origin` + `safe_resolve_under_root` preserved); added POST body drain + `Connection: close` + `Content-Length` to prevent Windows TCP RST (`WinError 10053`) on rejected `403`/`413` responses.
+- **Zero-Warning Polish:** Fixed the 2 Python 3.14 regex escape `SyntaxWarning`s in `forensic_mobile_connector` (zero behavior change). Expanded `test_recovery.py` from `30` → **`39`** automated tests.
+
+## [4.0.0] - 2026-12-25
+### Added (100% Additive — Zero v1–v3 Features Removed)
+- **Ed25519 Asymmetric Custody Seal (`forensic_v4_crypto_and_pcap`):** `--mode keygen-ed25519`, `--mode seal-ed25519 --ed25519-priv`, and `--mode verify-ed25519 --ed25519-pub` using optional `cryptography` (signs SHA-256 Merkle root for third-party verifiable custody).
+- **Offline `PCAP` / `PCAPNG` Protocol Extractor (`--mode pcap`):** Pure-Python Ethernet/IPv4/TCP/UDP parser extracting DNS queries, HTTP hosts/URIs, TLS ClientHello `SNI`, and cleartext `HTTP Basic` / `FTP` / `SMTP` auth leads.
+- **Windows Execution Artifacts, `NTFS $UsnJrnl`, `KAPE` Triage, Auto-`YARA` & `WSL2 John` Bridge (`forensic_v4_windows_and_usn`):**
+  - `--mode usn`: `NTFS $UsnJrnl:$J` v2/v3 parser with `FILETIME` → UTC & reason bitmask decoding, plus `UserAssist` ROT13 decoder and `Amcache`/`Shimcache` UTF-16LE exe/SHA-1 extractor.
+  - `--mode triage`: Targeted ZIP collector (`Prefetch`, `EVTX`, `.ssh`, `PSReadLine`) with `triage_manifest.json` SHA-256 inventory.
+  - `--mode yara-gen`: Distinctive high-entropy string + header hex `.yar` auto-rule generator.
+  - `--mode john`: Auto-routes to native `john` or WSL2 Kali `john` with `/mnt/<drive>/` translation.
+- **SQLite `-wal` Frame Parser & Browser Auditor (`forensic_v4_browser_wal`):** `--mode wal` extracts uncommitted URLs/emails directly from WAL frames; `--mode browser-audit` safely copies locked Chromium `History` DBs and flags high-risk extension permissions (`<all_urls>`, `cookies`, `webRequestBlocking`, `debugger`, `proxy`, etc.).
+- **Windows Installer (`install.ps1`), Dual-Layer `--mode audit` & 3-OS CI Matrix:** `install.ps1` installs `volatility3`, `pyinstaller`, `Pillow`, `smartmontools 7.5`, `TestDisk/PhotoRec 7.3`, `sleuthkit 4.15.0`, `hashcat 8.1.0`, and `go-winpmem`, wiring User `PATH`. `--mode audit` now reports `19/19` embedded engines, Windows `PATH` tools, and WSL2 Kali tools. `.github/workflows/ci.yml` upgraded to `ubuntu-latest` / `windows-latest` / `macos-latest` matrix.
+- **Verification Suite (`test_recovery.py`):** Expanded from `24` → **`30`** automated tests (all v1–v3 tests intact).
+
+## [3.0.0] - 2026-12-25
+### Added (100% Additive — Zero v2.0 Features Removed)
+- **Web UI P0 Security Hardening (`--mode web`, `--web-root`):** Per-launch CSPRNG `X-ForensicForge-Token` auth, exact `Host` & `Origin` validation (DNS rebinding & CSRF defense), `64 KB` POST payload cap, `os.path.realpath` + `os.path.commonpath` traversal/prefix-confusion guard (`safe_resolve_under_root`), and security headers (`nosniff`, `DENY`, `no-referrer`, `no-store`).
+- **SQLite WAL Checkpoint & Resume (`forensic_checkpoint`, `--resume`):** Persists completed 2 GB blocks and SHA-256 `seen_hashes` in `ForensicForge Checkpoint.sqlite3` so interrupted multi-hundred-GB carves resume cleanly without duplicating files.
+- **Sigma Rule Engine, STIX 2.1 & Merkle Custody Seal (`forensic_intel_and_custody`):** Built-in MITRE ATT&CK rules (`.evtx`, CSV, JSON, text) + custom `.yml`/`.yaml` loader (`--mode sigma --rules-dir`), deterministic UUIDv5 `STIX 2.1` + `case.json` export (`--mode stix`), and SHA-256 Merkle-root + optional HMAC-SHA256 tamper-evident Chain-of-Custody seal & verifier (`--mode seal`, `--mode verify-seal --custody-key`).
+- **Virtual Disk & Modern FS Inspector (`forensic_vdisk_and_fs`, `--mode vdisk`):** Pure-Python read-only parsers for `QCOW2` (with sparse L1/L2 logical reads), `VMDK` (`KDMV` sparse + descriptor), `VHDX` (active sequence header + Region Table + Metadata + BAT allocation map), `AFF4` ZIP container inventory, `ext4` superblock + deleted Group-0 inode (`dtime != 0`) triage, and `Btrfs` superblock (`_BHRfS_M` at `0x10040`).
+- **Parallel Overlapping Carver & Bifragment Gap Stitcher (`forensic_parallel_and_stitch`):** Multi-worker overlapping-chunk carver (`--mode parallel-carve --workers N`, SHA-256 dedup, boundary-safe), IEEE CRC-32 `PNG` chunk walker & gap-skipping `IDAT` stitcher (`--mode stitch`), `PDF` `startxref`/`%%EOF` validator, and `JPEG` marker-walked `EOI` trimmer.
+- **Expanded Verification Suite (`test_recovery.py`):** Expanded from `5` to **`24`** automated tests covering Web UI HTTP security, checkpoint persistence, Sigma/STIX/Merkle tamper detection, synthetic `QCOW2`/`VMDK`/`VHDX`/`AFF4`/`ext4`/`Btrfs` images, parallel carving, PNG gap stitching, and `16/16` embedded engines (`0` resource warnings).
+
 ## [2.0.0] - 2026-12-18
 ### Added & Changed
 - **Single-File Standalone Architecture:** Consolidated all 12 internal DFIR, carving, triage, and sanitization engines into one self-contained `ForensicForge.py`.

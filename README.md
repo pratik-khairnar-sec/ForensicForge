@@ -1,23 +1,32 @@
 ![ForensicForge — Digital Forensics & Raw Data Recovery](assets/banner.png)
 
-# ForensicForge v2.0
+# ForensicForge v5.0
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-v2.0-8b5cf6?style=for-the-badge" alt="Version">
+  <img src="https://img.shields.io/badge/Version-v5.0-8b5cf6?style=for-the-badge" alt="Version">
   <img src="https://img.shields.io/badge/Author-Pratik_Khairnar-38bdf8?style=for-the-badge&logo=github" alt="Author">
   <img src="https://img.shields.io/badge/Signatures-136_Binary_%C2%B7_74_Leads-10b981?style=for-the-badge" alt="Signatures">
-  <img src="https://img.shields.io/badge/Engines-12%2F12_Embedded-f59e0b?style=for-the-badge" alt="Engines">
+  <img src="https://img.shields.io/badge/Engines-23%2F23_Embedded-f59e0b?style=for-the-badge" alt="Engines">
   <img src="https://img.shields.io/badge/Platforms-Kali_%C2%B7_WSL2_%C2%B7_Windows_%C2%B7_macOS-0284c7?style=for-the-badge" alt="Platforms">
-  <img src="https://img.shields.io/badge/Tests-Unit_%2B_E2E_Verified-22c55e?style=for-the-badge&logo=python&logoColor=white" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-39%2F39_Passing-22c55e?style=for-the-badge&logo=python&logoColor=white" alt="Tests">
+  <img src="https://img.shields.io/badge/License-MIT-64748b?style=for-the-badge" alt="MIT License">
 </p>
 
 <p align="center">
+  <a href="https://github.com/pratik-khairnar-sec/ForensicForge/actions/workflows/ci.yml"><img src="https://github.com/pratik-khairnar-sec/ForensicForge/actions/workflows/ci.yml/badge.svg" alt="CI Status"></a>
+  <a href="https://github.com/pratik-khairnar-sec/ForensicForge/releases/latest"><img src="https://img.shields.io/github/v/release/pratik-khairnar-sec/ForensicForge?color=8b5cf6" alt="Latest Release"></a>
+</p>
+
+<p align="center">
+  <a href="#whats-new-in-v50-100-additive--all-v1v4-features-preserved">v5.0</a> ·
+  <a href="#whats-new-in-v40-100-additive--all-v1v3-features-preserved">v4.0</a> ·
+  <a href="#whats-new-in-v30-100-additive--all-v20-features-preserved">v3.0</a> ·
   <a href="#forensicforge-v20-vs-industry-dfir--recovery-tools">Comparison</a> ·
   <a href="#architecture--6-stage-pipeline">Architecture</a> ·
-  <a href="#12-embedded-internal-engines">Engines</a> ·
   <a href="#installation--quick-start">Installation</a> ·
   <a href="#verification--automated-tests">Verification</a> ·
-  <a href="CHANGELOG.md">Changelog</a>
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="SECURITY.md">Security</a>
 </p>
 
 > **Single-File Digital Forensics, Memory Triage & Raw Data Recovery Suite**  
@@ -173,6 +182,68 @@ python -c "import ForensicForge, forensic_integrations_and_tests as fit; fit.run
 
 - **`test_recovery`:** Verifies collision preservation, `SHA-256` deduplication, unaligned `512`-byte sector `read_at()` offset restoration, and `128 MB` read-size bounds (`MemoryError` guard).
 - **Synthetic E2E Self-Test:** Creates temporary `.png`, `.pdf`, `.docx`, `.json`, `.txt`, `$I30` INDX slack, and `.evtx` fixtures, verifies carving + integrity checks + `Forensic_Evidence_Manifest.csv` + `Forensic_MACB_SuperTimeline.csv` + `Forensic_Executive_Report.html`, and cleans up automatically. *(Fragmented files or damaged headers can still produce partial results on real media.)*
+
+---
+
+## What's New in v5.0 (100% Additive — All v1–v4 Features Preserved)
+
+Four more zero-dependency embedded engines bring ForensicForge to **`23/23` embedded modules**, expose **all v3–v5 modes inside the hardened Web UI**, and compile cleanly with **zero Python 3.14 warnings**:
+
+| Engine | CLI Mode / Web Button | Capability |
+| :--- | :--- | :--- |
+| **`forensic_v5_win_linux_artifacts`** | `--mode recycle`, `--mode linux-audit` | Windows Recycle Bin `$I` (v1/v2) metadata parser + Linux/macOS SSH `authorized_keys`, `cron`, `systemd`, `auth.log`, shell history & `LaunchAgents` `.plist` auditor |
+| **`forensic_v5_doc_email_ransom`** | `--mode doc-triage`, `--mode email`, `--mode ransom` | Malicious PDF/OOXML macro & external template triage, `.eml` `SPF`/`DKIM`/`DMARC` + spoofing/attachment `SHA-256`, and ransomware note/extension/entropy blast-radius detector |
+| **`forensic_v5_cloud_container`** | `--mode cloud-audit` | Cloud/container secret & `overlay2` auditor with **strict value redaction** (`<REDACTED sha256:...>`) |
+| **`forensic_v5_case_report`** | `--mode dashboard` | Unified offline, XSS-escaped **`ForensicForge v5.0 Master Dashboard.html`** aggregating all 16 JSON reports |
+
+---
+
+## What's New in v4.0 (100% Additive — All v1–v3 Features Preserved)
+
+Three more embedded engines bring ForensicForge to **`19/19` embedded modules** (`install.ps1` adds Windows DFIR tools + User `PATH`; `.github/workflows/ci.yml` runs a 3-OS matrix):
+
+| Engine | CLI Mode / Flag | Capability |
+| :--- | :--- | :--- |
+| **`forensic_v4_crypto_and_pcap`** | `--mode keygen-ed25519`, `--mode seal-ed25519`, `--mode verify-ed25519`, `--mode pcap` | Publicly verifiable **Ed25519** Merkle-root custody signatures (`cryptography`) + pure-Python **`PCAP`/`PCAPNG`** DNS, HTTP, TLS `SNI` & cleartext auth extractor |
+| **`forensic_v4_windows_and_usn`** | `--mode usn`, `--mode triage`, `--mode yara-gen`, `--mode john` | **`NTFS $UsnJrnl:$J`** v2/v3 parser, `UserAssist` ROT13, `Amcache`/`Shimcache` triage, **`KAPE`-style** targeted ZIP collector, **Auto-`YARA`** `.yar` rule generator, and **`WSL2 Kali John`** auto-bridge |
+| **`forensic_v4_browser_wal`** | `--mode wal`, `--mode browser-audit` | **SQLite `-wal`** frame parser (uncommitted URLs/emails) + locked-safe Chromium `History` & high-risk extension permission auditor |
+
+```powershell
+# Windows automated DFIR tool installer (smartctl, photorec_win, fls, vol3, hashcat, winpmem, pyinstaller)
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+---
+
+## What's New in v3.0 (100% Additive — All v2.0 Features Preserved)
+
+Four new zero-dependency embedded engines brought ForensicForge to `16/16` in v3.0 (now `19/19` in v4.0) while keeping single-file standalone execution intact:
+
+| Engine / Upgrade | CLI Mode / Flag | Capability |
+| :--- | :--- | :--- |
+| **Hardened Local Web UI** | `--mode web --web-root <dir>` | Per-launch CSPRNG `X-ForensicForge-Token`, `Host`/`Origin` validation (DNS-rebinding & CSRF defense), `64 KB` POST cap, `os.path.commonpath` traversal/prefix-confusion guard, security headers |
+| **`forensic_checkpoint`** | `--mode carve --resume` | SQLite WAL checkpoint (`ForensicForge Checkpoint.sqlite3`) persisting completed 2 GB blocks & SHA-256 `seen_hashes` for zero-duplicate resume |
+| **`forensic_intel_and_custody`** | `--mode sigma`, `--mode stix`, `--mode seal`, `--mode verify-seal` | Built-in + custom `.yml` Sigma rule engine with MITRE ATT&CK tags, deterministic UUIDv5 `STIX 2.1` + `case.json` export, and SHA-256 Merkle-root + optional HMAC-SHA256 Custody Seal |
+| **`forensic_vdisk_and_fs`** | `--mode vdisk --device <img/vhdx>` | Pure-Python read-only `QCOW2` (sparse L1/L2 reader), `VMDK`, `VHDX` (active sequence + Region Table + Metadata + BAT), `AFF4`, `ext4` deleted Group-0 inodes (`dtime != 0`), and `Btrfs` superblock inspector |
+| **`forensic_parallel_and_stitch`** | `--mode parallel-carve --workers N`, `--mode stitch` | Overlapping-chunk parallel carver (boundary-safe + SHA-256 dedup), IEEE CRC-32 `PNG` gap-skipping chunk stitcher, `PDF` `startxref`/`%%EOF` validator, and `JPEG` marker-walked `EOI` trimmer |
+
+```bash
+# Resume interrupted carve cleanly
+python3 ForensicForge.py --device /dev/sdb --mode carve --resume --out ./CaseOut
+
+# Sigma ATT&CK scan, STIX 2.1 bundle & HMAC-signed Merkle Custody Seal
+python3 ForensicForge.py --mode sigma --out ./CaseOut --rules-dir ./sigma_rules
+python3 ForensicForge.py --mode stix --out ./CaseOut
+python3 ForensicForge.py --mode seal --out ./CaseOut --custody-key "YOUR_KEY"
+python3 ForensicForge.py --mode verify-seal --out ./CaseOut --custody-key "YOUR_KEY"
+
+# Virtual disk / modern FS inspection (QCOW2, VMDK, VHDX, AFF4, ext4, Btrfs)
+python3 ForensicForge.py --mode vdisk --device ./kali.vhdx --out ./CaseOut
+
+# Parallel overlapping carve & PNG bifragment gap stitch
+python3 ForensicForge.py --mode parallel-carve --device ./disk.img --workers 6 --out ./CaseOut
+python3 ForensicForge.py --mode stitch --device ./damaged.bin --out ./CaseOut
+```
 
 ---
 
