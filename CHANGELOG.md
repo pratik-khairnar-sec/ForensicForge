@@ -1,5 +1,11 @@
 # Changelog
 
+## [5.0.2] - 2026-12-25
+### Fixed
+- **WSL → Windows Bridge `--wipe-method no` Error:** `_wsl_bridge_if_needed()` now forwards `--wipe-method`, `--wipe-passes`, and `--confirm-wipe` only when `wipe_method` is `clear`/`purge` AND `sanitize` is actually requested. CLI `--wipe-method` also accepts `no` as its safe default (`choices=["no", "clear", "purge"]`, `default="no"`).
+- **Updated Banner & Live Engine Count:** `print_cli_banner()` and TUI header now display `ForensicForge v5.0` and live loaded count (`23/23 Engines Ready`) instead of stale `v2.0` / `12/12`.
+- **Regression Test:** Added `test_wsl_bridge_omits_wipe_method_when_no` (**`41/41`** tests passing).
+
 ## [5.0.1] - 2026-12-25
 ### Changed (Safer Recovery Defaults — Zero Features Removed)
 - **Removed Destructive Wipe Step from Startup Wizard:** Normal `forensicforge` TUI now shows `[1/9]`–`[9/9]` read-only/recovery modules only (no wipe/sanitize prompt at startup). Sanitization remains available via explicit `--mode sanitize` or GUI Tab 3.

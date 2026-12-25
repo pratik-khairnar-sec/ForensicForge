@@ -2464,8 +2464,8 @@ def print_cli_banner():
 {C}{B} / __/ / /_/ / /  /  __/ / / (__  ) / /___{C}/ __/ / /_/ / /  / /_/ /  __/{RST}
 {C}{B}/_/    \\____/_/   \\___/_/ /_/____/_/\\___/{C}/_/    \\____/_/   \\__, /\\___/ {RST}
 {C}{B}                                                         /____/       {RST}
-  {W}{B}ForensicForge v2.0{RST}  {D}·{RST}  {G}Digital Forensics & Raw Data Recovery{RST}
-  {D}Author:{RST} {P}@pratikkhairnarsec{RST}  {D}·{RST}  {C}136 Signatures{RST}  {D}·{RST}  {W}Windows & Kali{RST}
+  {W}{B}ForensicForge v5.0{RST}  {D}·{RST}  {G}Digital Forensics & Raw Data Recovery{RST}
+  {D}Author:{RST} {P}@pratikkhairnarsec{RST}  {D}·{RST}  {C}136 Signatures{RST}  {D}·{RST}  {W}23 Engines · Windows & Kali{RST}
 """)
 
 
@@ -2484,7 +2484,8 @@ def _wsl_bridge_if_needed(dev, mode_name, out_dir, start_gb=0, end_gb=120, rever
             cmd.extend(["--keyword", keyword])
         if batch_ops:
             cmd.extend(["--batch-ops", batch_ops])
-        if wipe_method and mode_name in ("sanitize", "batch"):
+        ops_list = [x.strip() for x in str(batch_ops).split(",") if x.strip()]
+        if wipe_method in ("clear", "purge") and (mode_name == "sanitize" or "sanitize" in ops_list):
             cmd.extend(["--wipe-method", wipe_method, "--wipe-passes", str(wipe_passes), "--confirm-wipe", confirm_wipe])
         print(f"  \033[38;5;51m[WSL -> WIN BRIDGE]\033[0m Executing {mode_name} pipeline in single pass on {norm_dev}...\n")
         subprocess.run(cmd)
@@ -2535,11 +2536,13 @@ def run_kali_tui():
             print(f"  {bcol}│{RST}  {ln}{' ' * pad}{bcol}│{RST}")
         print(f"  {bcol}╰{'─' * inner}╯{RST}")
 
+    _eng_all = (fde, flo, fec, feb, fea, fad, fit, fce, fmc, fts, frl, fsz, fcp, fic, fvf, fps, f4c, f4w, f4b, f5a, f5d, f5c, f5r)
+    _eng_ok = sum(1 for _m in _eng_all if _m)
     priv = f"{G}● Root / Admin{RST}" if is_admin() else f"{Y}● Standard User{RST} {D}(sudo for raw /dev/sdX){RST}"
     _box(
-        f"{M}{B}ForensicForge v2.0{RST}",
+        f"{M}{B}ForensicForge v5.0{RST}",
         [
-            f"{W}{B}Digital Forensics & Raw Data Recovery{RST}   {D}·{RST}   {G}✓ 12/12 Engines Ready{RST}",
+            f"{W}{B}Digital Forensics & Raw Data Recovery{RST}   {D}·{RST}   {G}✓ {_eng_ok}/{len(_eng_all)} Engines Ready{RST}",
             f"{D}Environment:{RST} {C}{'Windows' if IS_WIN else 'Kali / Linux'}{RST}   {D}Privilege:{RST} {priv}",
         ],
         bcol=M,
@@ -2762,7 +2765,7 @@ def main():
     ap.add_argument("--log", default="")
     ap.add_argument("--confirm-wipe", default="")
     ap.add_argument("--wipe-passes", type=int, default=1)
-    ap.add_argument("--wipe-method", choices=["clear", "purge"], default="purge")
+    ap.add_argument("--wipe-method", choices=["no", "clear", "purge"], default="no")
     ap.add_argument("--no-banner", action="store_true")
     ap.add_argument("--resume", action="store_true", help="Resume interrupted carve from SQLite checkpoint")
     ap.add_argument("--web-root", default="", help="Restrict Web UI file browsing to this directory (defaults to --out)")
@@ -2835,7 +2838,10 @@ def main():
     elif args.mode == "turbo" and fts:
         fts.turbo_scan_and_hunt(args.device, args.out, args.start_gb, args.end_gb, log_fn=_log)
     elif args.mode == "sanitize" and fsz:
-        fsz.sanitize_device_nist800_88(args.device, size_gb=args.end_gb, passes=args.wipe_passes, mode=args.wipe_method, confirm_token=args.confirm_wipe, log_fn=_log)
+        if args.wipe_method not in ("clear", "purge"):
+            _log("Sanitize cancelled (wipe method is 'no'; specify --wipe-method clear or purge).")
+        else:
+            fsz.sanitize_device_nist800_88(args.device, size_gb=args.end_gb, passes=args.wipe_passes, mode=args.wipe_method, confirm_token=args.confirm_wipe, log_fn=_log)
     elif args.mode == "batch":
         for op in [x.strip() for x in args.batch_ops.split(",") if x.strip()]:
             if op == "fs":
@@ -2860,7 +2866,10 @@ def main():
             elif op == "image" and feb:
                 feb.acquire_forensic_dd_image(args.device, args.out, args.end_gb, log_fn=_log)
             elif op == "sanitize" and fsz:
-                fsz.sanitize_device_nist800_88(args.device, size_gb=args.end_gb, passes=args.wipe_passes, mode=args.wipe_method, confirm_token=args.confirm_wipe, log_fn=_log)
+                if args.wipe_method not in ("clear", "purge"):
+                    _log("Sanitize skipped (wipe method is 'no').")
+                else:
+                    fsz.sanitize_device_nist800_88(args.device, size_gb=args.end_gb, passes=args.wipe_passes, mode=args.wipe_method, confirm_token=args.confirm_wipe, log_fn=_log)
     elif args.mode == "sigma" and fic:
         fic.run_sigma_scan(args.out, args.out, rules_dir=args.rules_dir, log_fn=_log)
     elif args.mode == "stix" and fic:

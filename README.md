@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/Signatures-136_Binary_%C2%B7_74_Leads-10b981?style=for-the-badge" alt="Signatures">
   <img src="https://img.shields.io/badge/Engines-23%2F23_Embedded-f59e0b?style=for-the-badge" alt="Engines">
   <img src="https://img.shields.io/badge/Platforms-Kali_%C2%B7_WSL2_%C2%B7_Windows_%C2%B7_macOS-0284c7?style=for-the-badge" alt="Platforms">
-  <img src="https://img.shields.io/badge/Tests-40%2F40_Passing-22c55e?style=for-the-badge&logo=python&logoColor=white" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-41%2F41_Passing-22c55e?style=for-the-badge&logo=python&logoColor=white" alt="Tests">
   <img src="https://img.shields.io/badge/License-MIT-64748b?style=for-the-badge" alt="MIT License">
 </p>
 

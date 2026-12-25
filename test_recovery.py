@@ -681,3 +681,17 @@ class V5EngineTests(unittest.TestCase):
         self.assertNotIn("[10/10]", tui_src)
         self.assertIn("(no/clear/purge) [no]", tui_src)
         self.assertNotIn('or "Cybersecurity"', tui_src)
+
+    def test_wsl_bridge_omits_wipe_method_when_no(self):
+        captured = []
+        with patch.object(ff, "IS_WIN", False), \
+             patch.object(ff.shutil, "which", return_value="/mnt/c/Windows/System32/powershell.exe"), \
+             patch.object(ff.subprocess, "check_output", return_value=r"C:\tmp\ff.py"), \
+             patch.object(ff.subprocess, "run", side_effect=lambda c, **kw: captured.append(c)):
+            ff._wsl_bridge_if_needed(
+                r"\\.\J:", "batch", r"C:\out", 1, 5, False,
+                keyword="", wipe_method="no", wipe_passes=1, confirm_wipe="",
+                batch_ops="fs,probe,undelete,entropy,carve,turbo,mem,verify,image",
+            )
+        self.assertEqual(len(captured), 1)
+        self.assertNotIn("--wipe-method", captured[0])
