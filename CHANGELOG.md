@@ -1,5 +1,19 @@
 # Changelog
 
+## [5.1.0] - 2026-12-25
+### Added (Engine #24 — 100% Additive, Zero v1–v5 Features Removed)
+- **Auto-Repair, Real-Open Validator & Original-Name Engine (`forensic_v5_repair_and_names`, `--mode repair`):**
+  - 25+ format real-open structural validation (optional Pillow `Image.open().verify()`, SQLite `PRAGMA quick_check(1)`, ZIP CRC-32 + strict OOXML XML checks, PDF `startxref`/`xref`/`%%EOF`, GZIP/BZ2/XZ EOF, strict ELF32/ELF64 section/program-header bounds, PE/COFF, MPEG-TS).
+  - Binary auto-repair: leading/trailing junk stripping, PDF `xref` + `trailer` + `startxref` + `%%EOF` rebuilder, ZIP/OOXML Central Directory + EOCD rebuilder, PNG CRC-32 bifragment gap stitcher + missing `IEND` restore, JPEG marker walk + missing `FF D9` EOI restore, GZIP/BZ2/XZ stream trim, SQLite slack trim, GIF/RIFF/MP4/ELF repair.
+  - Original-name restoration: Windows Recycle Bin `$I*` → `$R*` pairing, NTFS Win32 long-name priority over DOS 8.3 (`~1`), and embedded metadata title upgrade for generic carved names.
+  - Cross-type reused-cluster salvage (`Reused Cluster Salvaged/`), clean collision-safe quarantine (`Corrupt Or Partial/`), and `ForensicForge Repair Report.json`.
+  - Wired into `run_verify`, `full`, `batch`, CLI `--mode repair`, Web UI (`Auto-Repair + Names`), and `audit` (**`24/24`**).
+### Fixed
+- **NTFS Undelete (`run_ntfs_undelete`):** Added USA sector fixup, signed `vbr[13]` cluster sizing, sparse run `(0, rlen)` preservation, ADS (`:Zone.Identifier`) exclusion, Win32 filename priority, resident `$DATA` recovery, EFS skip, pure-Python LZNT1 decompression, live openable/repair/salvage gating, and default skipping of extensionless hash blobs (unless real binary magic is present).
+- **FS Inspector (`run_fs_inspect`):** Fixed `keyword=""` matching every byte offset; now walks `1024`-byte `FILE` records with USA fixup, Win32 names, and ADS exclusion.
+- **Strict OOXML & ELF Checks:** `_detect_ooxml_ext()` now requires exact `word/document.xml` / `xl/workbook.xml` / `ppt/presentation.xml`; `_parse_valid_elf_size()` rejects fake headers and trims trailing slack.
+- **Tests:** Expanded `test_recovery.py` from `41` → **`57`** passing unit tests on Windows 11 and WSL2 Kali Linux.
+
 ## [5.0.2] - 2026-12-25
 ### Fixed
 - **WSL → Windows Bridge `--wipe-method no` Error:** `_wsl_bridge_if_needed()` now forwards `--wipe-method`, `--wipe-passes`, and `--confirm-wipe` only when `wipe_method` is `clear`/`purge` AND `sanitize` is actually requested. CLI `--wipe-method` also accepts `no` as its safe default (`choices=["no", "clear", "purge"]`, `default="no"`).

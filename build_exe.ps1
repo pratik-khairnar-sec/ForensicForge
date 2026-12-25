@@ -1,5 +1,5 @@
 # build_exe.ps1 — Reproducible Standalone Portable ForensicForge.exe Builder (PyInstaller)
-# Passes hidden imports required by the 19 embedded engines inside ForensicForge.py.
+# Passes hidden imports required by the 24 embedded engines inside ForensicForge.py.
 param(
     [string]$OutDir = "$PSScriptRoot\dist",
     [string]$WorkDir = "$env:TEMP\forensicforge_pyi_build"
@@ -10,7 +10,7 @@ $hidden = @(
     "concurrent", "concurrent.futures", "csv", "uuid", "codecs", "hmac", "secrets",
     "sqlite3", "zipfile", "zlib", "xml", "xml.etree", "xml.etree.ElementTree",
     "urllib", "urllib.parse", "urllib.request", "urllib.error", "http", "http.server",
-    "base64", "binascii", "collections", "ctypes", "datetime", "gc", "hashlib",
+    "base64", "binascii", "bz2", "lzma", "tarfile", "collections", "ctypes", "datetime", "gc", "hashlib",
     "io", "json", "math", "multiprocessing", "platform", "queue", "re", "shutil",
     "socket", "string", "struct", "subprocess", "tempfile", "threading", "time",
     "email", "email.policy", "html",

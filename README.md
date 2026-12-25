@@ -1,14 +1,14 @@
 ![ForensicForge — Digital Forensics & Raw Data Recovery](assets/banner.png)
 
-# ForensicForge v5.0
+# ForensicForge v5.1
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-v5.0-8b5cf6?style=for-the-badge" alt="Version">
+  <img src="https://img.shields.io/badge/Version-v5.1-8b5cf6?style=for-the-badge" alt="Version">
   <img src="https://img.shields.io/badge/Author-Pratik_Khairnar-38bdf8?style=for-the-badge&logo=github" alt="Author">
   <img src="https://img.shields.io/badge/Signatures-136_Binary_%C2%B7_74_Leads-10b981?style=for-the-badge" alt="Signatures">
-  <img src="https://img.shields.io/badge/Engines-23%2F23_Embedded-f59e0b?style=for-the-badge" alt="Engines">
+  <img src="https://img.shields.io/badge/Engines-24%2F24_Embedded-f59e0b?style=for-the-badge" alt="Engines">
   <img src="https://img.shields.io/badge/Platforms-Kali_%C2%B7_WSL2_%C2%B7_Windows_%C2%B7_macOS-0284c7?style=for-the-badge" alt="Platforms">
-  <img src="https://img.shields.io/badge/Tests-41%2F41_Passing-22c55e?style=for-the-badge&logo=python&logoColor=white" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-57%2F57_Passing-22c55e?style=for-the-badge&logo=python&logoColor=white" alt="Tests">
   <img src="https://img.shields.io/badge/License-MIT-64748b?style=for-the-badge" alt="MIT License">
 </p>
 
@@ -18,6 +18,7 @@
 </p>
 
 <p align="center">
+  <a href="#whats-new-in-v51-auto-repair--original-name-recovery">v5.1</a> ·
   <a href="#whats-new-in-v50-100-additive--all-v1v4-features-preserved">v5.0</a> ·
   <a href="#whats-new-in-v40-100-additive--all-v1v3-features-preserved">v4.0</a> ·
   <a href="#whats-new-in-v30-100-additive--all-v20-features-preserved">v3.0</a> ·
@@ -182,6 +183,27 @@ python -c "import ForensicForge, forensic_integrations_and_tests as fit; fit.run
 
 - **`test_recovery`:** Verifies collision preservation, `SHA-256` deduplication, unaligned `512`-byte sector `read_at()` offset restoration, and `128 MB` read-size bounds (`MemoryError` guard).
 - **Synthetic E2E Self-Test:** Creates temporary `.png`, `.pdf`, `.docx`, `.json`, `.txt`, `$I30` INDX slack, and `.evtx` fixtures, verifies carving + integrity checks + `Forensic_Evidence_Manifest.csv` + `Forensic_MACB_SuperTimeline.csv` + `Forensic_Executive_Report.html`, and cleans up automatically. *(Fragmented files or damaged headers can still produce partial results on real media.)*
+
+---
+
+## What's New in v5.1 (Auto-Repair & Original-Name Recovery)
+
+Added **Engine #24 (`forensic_v5_repair_and_names`)** — 100% additive, zero v1–v5 features removed:
+
+- **Binary Auto-Repair Engine (`--mode repair`, auto-runs inside `--mode verify` / `full` / `batch`):**
+  - Strips leading/trailing junk & recovers shifted headers (up to `256 KB`).
+  - **PDF:** Rebuilds broken/missing `xref` table, `trailer`, `startxref`, and `%%EOF` from intact `N G obj` offsets.
+  - **ZIP / DOCX / XLSX / PPTX / APK:** Rebuilds missing Central Directory (`PK\x01\x02`) + EOCD (`PK\x05\x06`) from intact Local File Headers (`PK\x03\x04`) with CRC-32 verification; strict main-XML detection (`word/document.xml`, `xl/workbook.xml`, `ppt/presentation.xml`).
+  - **PNG / JPEG / GIF / BMP / WebP / WAV / AVI / MP4:** PNG CRC-32 chunk walk + bifragment gap stitch + missing `IEND`; JPEG marker walk + missing `FF D9` EOI (Pillow `Image.open().verify()` when available); RIFF size fix; ISOBMFF box trimming.
+  - **GZIP / BZ2 / XZ / SQLite / ELF:** Exact decompressor EOF trimming, SQLite header page-size slack trimming + read-only `PRAGMA quick_check(1)`, and strict ELF32/ELF64 header + section/program-header trimming.
+- **Original-Name Restoration:**
+  - Windows Recycle Bin `$I*` → `$R*` metadata pairing (exact original filename).
+  - NTFS `$MFT` namespace priority **`Win32 (1) > Win32+DOS (3) > POSIX (0) > DOS (2)`** (prevents `OW510~1.PDF` / `PANCAR~1.JPG` DOS 8.3 truncation).
+  - Embedded metadata title upgrade (PDF `/Title`, OOXML `<dc:title>`, HTML `<title>`, EML `Subject:`, Markdown H1, EXIF date) for generic `Carved` / `Recovered File` names.
+- **NTFS Undelete & FS Inspector Root-Cause Fixes:**
+  - Added Update Sequence Array (USA) sector fixup (`_apply_ntfs_fixup`), signed `vbr[13]` cluster sizing, sparse run preservation `(0, rlen)`, unnamed primary `$DATA` filtering (ignores ADS `:Zone.Identifier`), resident `$DATA` recovery, EFS skip, pure-Python LZNT1 decompression, live openable/repair/cross-type-salvage gating, and extensionless raw/git blob filtering (`include_noext=False` default).
+  - Fixed `run_fs_inspect` blank-keyword scan bug (`keyword=""` now walks `1024`-byte `FILE` records cleanly).
+  - Cross-type reused-cluster salvage places valid misnamed files into `Reused Cluster Salvaged/` with original stem + true extension instead of mislabeling overwritten data.
 
 ---
 
