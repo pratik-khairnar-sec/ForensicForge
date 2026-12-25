@@ -1,26 +1,31 @@
-# Security Policy
+# Security policy
 
-## Supported Versions
+## Supported versions
 
-| Version | Status | Notes |
-| :--- | :--- | :--- |
-| `5.1.x` | Supported | Active branch (security fixes, recovery accuracy, NIST SP 800-88 Rev. 1) |
-| `5.0.x` | End of life | Upgrade to `5.1.5` |
-| `2.0.x` – `4.0.x` | End of life | Upgrade to `5.1.5` |
+| Release line | Support |
+| --- | --- |
+| 5.1.x | Active |
+| 5.0.x and earlier | End of life. See the [latest release](https://github.com/pratik-khairnar-sec/ForensicForge/releases/latest). |
 
-## Reporting a Vulnerability
+## Report a security concern privately
 
-If you discover a security flaw in ForensicForge (Web UI auth/path bypass, parser crash/DoS, sanitization guard bypass, or custody-seal integrity flaw):
+Use **Security → Report a vulnerability** on the [repository security page](https://github.com/pratik-khairnar-sec/ForensicForge/security) when available. Otherwise contact the maintainer, [Pratik Sanjay Khairnar](https://github.com/pratik-khairnar-sec), through a private channel.
 
-1. **Do not** open a public GitHub issue containing working exploit details.
-2. Report privately via **GitHub Security Advisories** (`Security` tab → `Report a vulnerability`) or contact **Pratik Sanjay Khairnar (`@pratikkhairnarsec`)**.
-3. Include the affected version or commit hash, minimal reproduction steps, and observed vs. expected behavior.
+Include the version or commit, interface, operating system, expected result and observed impact. Use a minimal synthetic example. Keep sensitive details out of public issues, commit messages and screenshots. Never send original evidence, private keys, authentication material or unredacted case reports.
 
-## Built-In Safety Boundaries
+For ordinary recovery and documentation bugs, follow the [contribution guide](CONTRIBUTING.md).
 
-- **Read-Only Recovery Defaults:** Recovery workflows treat source media read-only. `--mode verify` never moves, renames, or mutates files. `--mode repair` preserves originals by default (`--dry-run` supported) and logs dual `original_sha256` / `repaired_sha256` hashes in `Repair History.json`.
-- **Host vs. Image Scope Isolation:** `--scope {auto,image-only,volume-only,physical-disk,live-triage,case-review}` prevents local host live/VSS triage from contaminating disk-image cases.
-- **Secure Erase Interlocks (`--mode sanitize`):** Permanently destroys data and is excluded from the startup recovery wizard. It permanently blocks OS/system targets (`C:`, `C:\`, `\\.\C:`, `\\.\PhysicalDrive0`, `/`, `/dev/sda`, `/dev/nvme0n1`, `/dev/vda`, and live Linux `/proc/mounts` root devices/parent disks), defaults to `no`, requires explicit `CONFIRM_ERASE` (or legacy CLI `CONFIRM_SANITIZE`), runs multi-point zero + residual-signature verification (`0%`, `25%`, `50%`, `75%`, `100%`) **before** optional formatting, and emits a `Sanitization Certificate *.json`.
-  - **SSD/NVMe Hardware Note:** Flash wear-leveling and over-provisioned blocks cannot be addressed solely by logical LBA overwrites. For physical-cell erasure on SSDs/NVMe drives, also run controller-level `NVMe Format (--ses=1)` or `ATA Secure Erase`.
-- **Local Web UI Hardening (`--mode web`):** Binds strictly to `127.0.0.1` (default port `8787`, never `8080`), enforces a per-launch CSPRNG `X-ForensicForge-Token`, `Host`/`Origin` checks, `64 KB` POST body cap, and `os.path.commonpath()` path confinement.
-- **Secret Redaction:** `--mode cloud-audit` redacts secret values in reports as `<REDACTED sha256:... len:...>`.
+## Handling evidence
+
+- **Separate the source and the case.** Examine a verified copy and use fresh output storage for each acquisition. Record the source size, digest, run settings and any errors.
+- **Choose the scope deliberately.** In v5.1.5, `full` can include host observations even under `image-only`. For isolated image work, use the [individual recovery steps](docs/RECOVERY.md#choose-the-input).
+- **Preserve original bytes.** Directory verification writes a report by default. Directory repair normally keeps the files it examines. Inline recovery may transform candidates before saving. Keep the source image and [check the recorded offsets and hashes](docs/RECOVERY.md#trace-a-file-to-its-source).
+- **Review actions that change files.** Quarantine can move originals. Organizing a case can rename files and remove duplicates. Archive cleanup can delete a source directory. Leave cleanup disabled and verify exported contents independently.
+- **Treat output as sensitive.** Paths, timestamps, identifiers and recovered contents can identify people or systems. Redaction in one report does not extend to the whole case. Use synthetic data when sharing examples.
+- **Keep the local interface private.** The web interface binds to `127.0.0.1` on port 8787 by default and uses a per-launch token. Choose a dedicated working directory with `--web-root`. Keep the URL, token and local session private.
+
+## Media sanitization is destructive
+
+Never use **Secure Erase & Format** on evidence or on storage containing your only copy. The application offers separate confirmation and system-drive checks. Verify the intended target independently.
+
+The v5.1.5 interface references NIST SP 800-88 Rev. 1. [NIST SP 800-88 Rev. 2](https://csrc.nist.gov/pubs/sp/800/88/r2/final) superseded that publication in September 2025. Treat the application's method names as software labels. Its JSON certificate records a run and sampled read-back results. Sampling alone cannot establish the state of every physical cell or certify compliance with an organization's sanitization policy.

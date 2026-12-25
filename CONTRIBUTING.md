@@ -1,26 +1,45 @@
 # Contributing to ForensicForge
 
-Contributions that improve recovery accuracy, filesystem depth, validation honesty, performance, or security are welcome.
+A small example with a known result makes a recovery change easier to review. Start with a synthetic input that another contributor can recreate.
 
-## Engineering Principles
+## Report a problem
 
-- **Zero mandatory external dependencies for core features:** Keep the core suite running on Python 3.10+ standard library. Optional packages (`cryptography`, `Pillow`, `yara-python`, `pyewf-python`, `volatility3`) must degrade gracefully when absent.
-- **Additive & backwards-compatible:** Do not remove existing CLI modes, embedded engines, or safety interlocks.
-- **Evidence-preserving defaults:** Treat source media read-only, avoid destructive mutations in verification modes, preserve originals during repair, use collision-safe writes (`save_dedup()`), and redact exposed secrets (`cloud-audit`).
-- **Honest status reporting:** Never classify unsupported or unreadable artifacts as `VERIFIED`. Use the 8-status taxonomy (`VERIFIED`, `REPAIRED`, `PARTIAL`, `CORRUPTED`, `UNVERIFIED`, `TYPE_MISMATCH`, `READ_ERROR`, `EMPTY`).
+Use the [issue templates](https://github.com/pratik-khairnar-sec/ForensicForge/issues/new/choose) for reproducible bugs and feature ideas. Follow the [security policy](SECURITY.md) for sensitive reports.
 
-## Local Verification
+Include the release or commit, operating system, Python version, interface, optional dependencies and exact mode. Remove personal paths, device identifiers and private information. For recovery discrepancies, include the expected byte count, observed status and source of the expected result.
 
-```bash
+| Area | Helpful evidence |
+| --- | --- |
+| File recovery | Synthetic image layout, known offsets, expected recovered hashes and missing files |
+| Repair or verification | Before/after hashes, reported action, actual files created and whether the original stayed in place |
+| Checkpoints | Where the run stopped, which ranges failed and how the final inventory compares with a clean run |
+| Imaging | Expected size, captured length, read-back result and simulated unreadable ranges |
+| Performance | Input size, filesystem, storage type, worker count and repeatable timings |
+
+## Prepare a change
+
+1. Keep the core usable with Python 3.10+ and the standard library. Handle optional packages gracefully when they are missing.
+2. Preserve the single-file distribution, existing CLI modes and safety interlocks. Describe any proposed compatibility change explicitly.
+3. Use temporary directories and synthetic files for tests. Keep the original source unchanged. Exercise cancellation, read errors and filename collisions where relevant.
+4. Add a regression case to [test_recovery.py](test_recovery.py). For a multi-stage change, exercise the path from input to report. For example, compare a carved file's actual offset with its final CSV row.
+5. Update the [command reference](docs/REFERENCE.md), [recovery guide](docs/RECOVERY.md), [changelog](CHANGELOG.md) and safety notes where the behavior changes.
+
+## Check locally
+
+From the repository root in a disposable development environment, run the project checks.
+
+```sh
 python -m py_compile ForensicForge.py test_recovery.py
-python -m unittest -v test_recovery.py
+python -m unittest -v test_recovery
 python ForensicForge.py --mode audit --no-banner
 python -c "import ForensicForge as ff; ff.fit.run_synthetic_self_test()"
 ```
 
-## Pull Request Checklist
+Record passed, skipped and failed tests separately. The [workflow](.github/workflows/ci.yml) uses Ubuntu and Python 3.12. Include results from other platforms when available. The [validation guide](docs/VALIDATION.md) includes a smaller recovery-focused selection and benchmark procedure.
 
-- All unit & security regression tests in `test_recovery.py` pass on Python 3.10+ (Windows and Linux/WSL2 when possible).
-- No hardcoded user paths, credentials, tokens, or binary build outputs committed.
-- `CHANGELOG.md`, `README.md`, and `SECURITY.md` updated for new modes, flags, or behavioral changes.
-- Any destructive mode (`sanitize`) retains OS-drive blocks, explicit confirmation tokens, and safe `no` defaults.
+## Open a pull request
+
+- Explain which user-visible result changes and how you confirmed it.
+- Include test output or the relevant CI run. State what you could not verify.
+- For documentation, run examples against synthetic inputs and check links and images in the rendered page.
+- Exclude private evidence, credentials, local machine paths, generated case reports and build products.
