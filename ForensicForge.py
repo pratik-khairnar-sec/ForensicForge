@@ -2981,16 +2981,45 @@ def run_kali_tui():
         else:
             rows.append(f"{Y}No drives auto-detected.{RST}")
         rows.append(f"{B}{M}[ M]{RST} {C}[IMG]{RST} Mount custom .img / .dd / .raw   {D}|  [R] Refresh Drives{RST}")
+        rows.append(f"{B}{R}[ W]{RST} {Y}[RST]{RST} Hard Reset / Wipe Drive {D}(NIST SP 800-88 clear/purge · OS-drive protected){RST}")
         _box(f"{C}{B}STEP 1 :: SELECT TARGET DRIVE OR MEDIA{RST}", rows, bcol=C)
         print()
         while True:
             try:
-                sel = input(f"  {C}{B}Select Target # (or M / R) [1]:{RST} ").strip()
+                sel = input(f"  {C}{B}Select Target # (or M / R / W) [1]:{RST} ").strip()
             except (EOFError, KeyboardInterrupt):
                 return None, None
             if not sel:
                 sel = "1"
             if sel.lower() in ("r", "d"):
+                return _select_target()
+            if sel.lower() == "w":
+                if not drives:
+                    print(f"  {Y}No drives available to wipe.{RST}")
+                    continue
+                wsel = input(f"  {R}Drive # to Hard Reset / Wipe (1..{len(drives)}, blank = cancel):{RST} ").strip()
+                if not wsel or not wsel.isdigit() or not (1 <= int(wsel) <= len(drives)):
+                    print(f"  {G}Hard reset cancelled.{RST}")
+                    continue
+                wd = drives[int(wsel) - 1]
+                wdev, wgb = wd["device"], wd["size_gb"]
+                if re.search(r"(?:^|[\\/])C:$", wdev, re.IGNORECASE):
+                    print(f"  {R}BLOCKED: OS boot drive {wdev} cannot be wiped.{RST}")
+                    continue
+                print(f"  {Y}Selected for Hard Reset: {wdev} ({wgb} GB){RST}")
+                wmode = input(f"  {Y}Wipe method (no/clear/purge) [no]:{RST} ").strip().lower() or "no"
+                if wmode not in ("clear", "purge"):
+                    print(f"  {G}Hard reset cancelled (wipe method='{wmode}').{RST}")
+                    continue
+                passes = input(f"  {Y}Passes [1]:{RST} ").strip()
+                p_int = int(passes) if passes.isdigit() else 1
+                tok = input(f"  {R}Type CONFIRM_SANITIZE to authorize wipe on {wdev}:{RST} ").strip()
+                if tok != "CONFIRM_SANITIZE":
+                    print(f"  {G}Hard reset cancelled (confirmation token mismatch).{RST}")
+                    continue
+                if not _wsl_bridge_if_needed(wdev, "sanitize", DEFAULT_OUT_DIR, 0, wgb, False, wipe_method=wmode, wipe_passes=p_int, confirm_wipe=tok):
+                    if fsz:
+                        fsz.sanitize_device_nist800_88(wdev, size_gb=wgb, passes=p_int, mode=wmode, confirm_token=tok, log_fn=print)
                 return _select_target()
             if sel.lower() == "m":
                 img = input(f"  {C}Enter full path to .img/.dd/.raw or device:{RST} ").strip()
@@ -3001,7 +3030,7 @@ def run_kali_tui():
             elif sel.isdigit() and 1 <= int(sel) <= len(drives):
                 d = drives[int(sel) - 1]
                 return d["device"], d["size_gb"]
-            print(f"  {R}Invalid selection. Enter 1..{len(drives)} or M.{RST}")
+            print(f"  {R}Invalid selection. Enter 1..{len(drives)}, M, R, or W.{RST}")
 
     dev, end_gb = _select_target()
     if not dev:
@@ -3078,7 +3107,6 @@ def run_kali_tui():
             do_mem = _yn(f"{C}[ 7/9]{RST} Memory & IOC / YARA Triage?", False)
             do_verify = _yn(f"{G}[ 8/9]{RST} Verify Recovered Files & Build HTML Report?", True)
             do_dd = _yn(f"{Y}[ 9/9]{RST} Acquire Forensic .DD Image + SHA-256?", False)
-            do_wipe = False  # Safe startup default: destructive wipe only via explicit --mode sanitize
         except (EOFError, KeyboardInterrupt):
             print("\nExiting ForensicForge.")
             return
@@ -3090,21 +3118,10 @@ def run_kali_tui():
         if do_fs:
             kw = input(f"\n  {C}Keyword filter for FS/$MFT (blank = none / all files) [none]:{RST} ").strip()
 
-        wmode, p_int, tok = "no", 1, ""
-        if do_wipe:
-            wmode = input(f"\n  {Y}Wipe method (no/clear/purge) [no]:{RST} ").strip().lower() or "no"
-            if wmode in ("clear", "purge"):
-                passes = input(f"  {Y}Passes [1]:{RST} ").strip()
-                p_int = int(passes) if passes.isdigit() else 1
-                tok = input(f"  {R}Type CONFIRM_SANITIZE to authorize wipe:{RST} ").strip()
-            else:
-                do_wipe = False
-                wmode = "no"
-
         selected = [lbl for flag, lbl in [
             (do_fs, "FS/$MFT/$I30"), (do_probe, "Fake-Cap Probe"), (do_undel, "Undelete"),
             (do_ent, "Entropy/LUKS"), (do_carve, "15-Format Carve"), (do_turbo, "Turbo 136+74"),
-            (do_mem, "Memory/IOC"), (do_verify, "Verify+HTML"), (do_dd, ".DD Image"), (do_wipe, "NIST Wipe")
+            (do_mem, "Memory/IOC"), (do_verify, "Verify+HTML"), (do_dd, ".DD Image")
         ] if flag]
         print()
         _box(
@@ -3119,11 +3136,11 @@ def run_kali_tui():
                 op_keys = [k for flag, k in [
                     (do_fs, "fs"), (do_probe, "probe"), (do_undel, "undelete"),
                     (do_ent, "entropy"), (do_carve, "carve"), (do_turbo, "turbo"),
-                    (do_mem, "mem"), (do_verify, "verify"), (do_dd, "image"), (do_wipe, "sanitize")
+                    (do_mem, "mem"), (do_verify, "verify"), (do_dd, "image")
                 ] if flag]
                 if not _wsl_bridge_if_needed(
                     dev, "batch", out_dir, start_gb, end_gb, reverse,
-                    keyword=kw, wipe_method=wmode, wipe_passes=p_int, confirm_wipe=tok,
+                    keyword=kw,
                     batch_ops=",".join(op_keys),
                 ):
                     if do_fs:
@@ -3150,8 +3167,6 @@ def run_kali_tui():
                             fde.generate_html_report(out_dir, dev, {}, print)
                     if do_dd and feb:
                         feb.acquire_forensic_dd_image(dev, out_dir, end_gb, log_fn=print)
-                    if do_wipe and fsz:
-                        fsz.sanitize_device_nist800_88(dev, size_gb=end_gb, passes=p_int, mode=wmode, confirm_token=tok, log_fn=print)
 
             print()
             if not _yn(f"{C}Run another scan or change target drive?{RST}", False):

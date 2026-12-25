@@ -1197,3 +1197,14 @@ class V511EvidenceIntegrityTests(unittest.TestCase):
             self.assertEqual(hist["actions"][0]["original_sha256"], orig_sha)
             self.assertNotEqual(hist["actions"][0]["repaired_sha256"], orig_sha)
             self.assertTrue(hist["actions"][0]["original_preserved"])
+
+    def test_hard_reset_option_only_in_step1_tui(self):
+        import inspect
+        src = inspect.getsource(ff.run_kali_tui)
+        step1_part, step3_part = src.split("STEP 3 :: SELECT MODULES", 1)
+        self.assertIn("[ W]", step1_part)
+        self.assertIn("Hard Reset / Wipe Drive", step1_part)
+        self.assertIn("CONFIRM_SANITIZE", step1_part)
+        self.assertNotIn("do_wipe", step3_part)
+        self.assertNotIn("sanitize_device_nist800_88", step3_part)
+        self.assertNotIn("NIST Wipe", step3_part)

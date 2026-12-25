@@ -1,5 +1,9 @@
 # Changelog
 
+## [5.1.2] - 2026-12-25
+### Changed
+- **Hard Reset / Wipe Menu Moved Exclusively to `STEP 1`:** Added `[ W] [RST] Hard Reset / Wipe Drive (NIST SP 800-88 clear/purge · OS-drive protected)` directly inside `STEP 1 :: SELECT TARGET DRIVE OR MEDIA` (with `C:` block, `(no/clear/purge) [no]`, passes, and `CONFIRM_SANITIZE` guard) and removed all wipe logic from `STEP 3`. Added regression test `test_hard_reset_option_only_in_step1_tui` (**`67/67`** local tests).
+
 ## [5.1.1] - 2026-12-25
 ### Added (Evidence Integrity, Inline Repair & Performance Hardening)
 - **Inline Extraction-Time Auto-Repair:** Wired `forensic_v5_repair_and_names` directly into `save_dedup()` (all 15+ carvers, tar, extra carvers, headerless carvers), `undelete_exfat_entries()`, and `undelete_fat32_entries()`. Missing-`%%EOF` PDF carve candidates now pass directly to `repair_pdf()`.
