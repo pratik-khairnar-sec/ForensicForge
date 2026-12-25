@@ -1,5 +1,9 @@
 # Changelog
 
+## [5.1.4] - 2026-12-25
+### Added
+- **Separate In-Depth Help & Manual Box (`[ H] [DOC]`):** Added standalone purple `HELP & IN-DEPTH GUIDE (SEPARATE MODE)` box + interactive `_show_help_guide()` covering 7 deep sections (Quick Start & Workflows, Output Folders & Reports, 8-Status Taxonomy & SSD TRIM, Inline Auto-Repair & Original Names, All 24 Engines & CLI Cheatsheet, Evidence Integrity/Scope/Imaging, and Hard Reset Safety & Troubleshooting) with `[1-7]` topic jump and `[A]` show-all mode (**`68/68`** local tests).
+
 ## [5.1.3] - 2026-12-25
 ### Changed
 - **Separate Red Box for Hard Reset / Factory Wipe:** Split `[ W] [RST]` out of `STEP 1`'s blue drive-selection box into its own standalone red `HARD RESET / FACTORY WIPE (SEPARATE MODE)` box with dedicated `_run_hard_reset_wizard()` workflow (zero overlap with Recovery Steps 1–3).

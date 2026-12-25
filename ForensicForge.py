@@ -2886,7 +2886,7 @@ def print_cli_banner():
 {C}{B} / __/ / /_/ / /  /  __/ / / (__  ) / /___{C}/ __/ / /_/ / /  / /_/ /  __/{RST}
 {C}{B}/_/    \\____/_/   \\___/_/ /_/____/_/\\___/{C}/_/    \\____/_/   \\__, /\\___/ {RST}
 {C}{B}                                                         /____/       {RST}
-  {W}{B}ForensicForge v5.1.3{RST}  {D}·{RST}  {G}Digital Forensics & Raw Data Recovery{RST}
+  {W}{B}ForensicForge v5.1.4{RST}  {D}·{RST}  {G}Digital Forensics & Raw Data Recovery{RST}
   {D}Author:{RST} {P}@pratikkhairnarsec{RST}  {D}·{RST}  {C}136 Signatures{RST}  {D}·{RST}  {W}24 Engines · Windows & Kali{RST}
 """)
 
@@ -2963,7 +2963,7 @@ def run_kali_tui():
     priv_hint = "(Run as Admin for raw \\\\.\\)" if IS_WIN else "(sudo for raw /dev/sdX)"
     priv = f"{G}● Root / Admin{RST}" if is_admin() else f"{Y}● Standard User{RST} {D}{priv_hint}{RST}"
     _box(
-        f"{M}{B}ForensicForge v5.1.3{RST}",
+        f"{M}{B}ForensicForge v5.1.4{RST}",
         [
             f"{W}{B}Digital Forensics & Raw Data Recovery{RST}   {D}·{RST}   {G}✓ {_eng_ok}/{len(_eng_all)} Engines Ready{RST}",
             f"{D}Environment:{RST} {C}{'Windows' if IS_WIN else 'Kali / Linux'}{RST}   {D}Privilege:{RST} {priv}",
@@ -3014,6 +3014,168 @@ def run_kali_tui():
                 fsz.sanitize_device_nist800_88(wdev, size_gb=wgb, passes=p_int, mode=wmode, confirm_token=tok, log_fn=print)
         print()
 
+    def _show_help_guide():
+        sections = {
+            "1": (
+                "1. QUICK START & WORKFLOWS (RECOVERY vs HARD RESET)",
+                [
+                    f"{C}STEP 1 [1..N]{RST} — Read-only target drive/volume for recovery & forensics.",
+                    f"{C}[M]{RST} Mount any .img / .dd / .raw / .e01 / .vhdx / .qcow2 forensic image.",
+                    f"{C}[R]{RST} Refresh attached USB / SD / SSD / NVMe drives live.",
+                    f"{R}[W]{RST} Separate Hard Reset / Factory Wipe flow (NIST SP 800-88 clear/purge).",
+                    f"{M}[H]{RST} Open this in-depth guide anytime without starting any scan.",
+                    f"{G}STEP 2{RST} — Output Vault directory (default: Downloads/Recovered Forensics Output).",
+                    f"{G}STEP 3 [1/9..9/9]{RST} — Pick modules: FS/$MFT, Probe, Undelete, Entropy, Carve,",
+                    "  Turbo 136+74, Memory/IOC, Verify+HTML, .DD Image (NO wipe prompt here!).",
+                    f"{Y}Blank FS/$MFT keyword{RST} = scan all files (no hidden default filter).",
+                ],
+            ),
+            "2": (
+                "2. OUTPUT FOLDERS & REPORTS EXPLAINED",
+                [
+                    f"{G}NTFS Undeleted/{RST} — Deleted files from NTFS $MFT with original Win32/Recycle",
+                    "  names & $STANDARD_INFORMATION timestamps (verified openable).",
+                    f"{G}Carved Files/{RST} — Sector-carved openable files sorted into Images, Documents,",
+                    "  Archives, Media, and Databases Code Keys (metadata-titled when generic).",
+                    f"{G}Repaired Openable/{RST} — Damaged/truncated files auto-repaired inline or via",
+                    "  --mode repair (PDF xref/EOF, ZIP CD, PNG IEND/gap, JPEG EOI, GZ, SQLite, ELF).",
+                    f"{Y}Reused Cluster Salvaged/{RST} — Honest cross-type salvage when a deleted slot now",
+                    "  holds a different valid file (original stem + true detected extension).",
+                    f"{R}Corrupt Or Partial/{RST} — Quarantined unrecoverable files (TRIM/overwrite).",
+                    f"{C}ForensicForge Artifact Metadata.jsonl{RST} — Exact source_offset, method, status, SHA-256.",
+                    f"{C}Forensic_Evidence_Manifest.csv{RST} — Chain-of-custody inventory backed by JSONL.",
+                    f"{C}ForensicForge Verification Report.json{RST} — Read-only 8-status verify output.",
+                    f"{C}Repair History.json{RST} — Dual original_sha256 + repaired_sha256 + action log.",
+                    f"{C}ForensicForge v5.1 Master Dashboard.html{RST} — Offline XSS-escaped case dashboard.",
+                ],
+            ),
+            "3": (
+                "3. 8-STATUS VERIFICATION TAXONOMY & SSD TRIM REALITY",
+                [
+                    f"{G}VERIFIED{RST}      — Format-specific real-open validator passed cleanly.",
+                    f"{G}REPAIRED{RST}      — Damaged file rebuilt & passed real-open validation.",
+                    f"{Y}TYPE_MISMATCH{RST} — Extension != actual magic (e.g. .png holding valid .zip).",
+                    f"{Y}UNVERIFIED{RST}    — Unsupported extension; never falsely counted as VERIFIED.",
+                    f"{Y}PARTIAL{RST}       — Partial/zeroed header; some non-zero bytes remain.",
+                    f"{R}CORRUPTED{RST}     — Structural checks failed (e.g. bad CRC/missing headers).",
+                    f"{R}EMPTY{RST}         — 0 bytes or entirely zero-filled (SSD TRIM wiped).",
+                    f"{R}READ_ERROR{RST}    — OS read error / antivirus lock (e.g. Defender Errno 22).",
+                    f"{D}Physics note: On live SSDs, TRIM zeroes deleted clusters & OS reuses slots.{RST}",
+                    f"{D}No tool can recreate overwritten bytes; ForensicForge isolates them honestly.{RST}",
+                ],
+            ),
+            "4": (
+                "4. INLINE AUTO-REPAIR & ORIGINAL-NAME RESTORATION",
+                [
+                    f"{C}PDF{RST}           — Strips leading/trailing junk; rebuilds xref, trailer,",
+                    "  startxref & %%EOF from intact N G obj offsets (even missing-%%EOF carves).",
+                    f"{C}ZIP / OOXML{RST}   — Trims EOCD; rebuilds missing Central Directory (PK\\x01\\x02)",
+                    "  + EOCD with CRC-32 check; exact main XML check (.docx/.xlsx/.pptx/.apk/.jar).",
+                    f"{C}PNG / JPEG{RST}    — PNG CRC-32 chunk walk + 64KB bifragment gap stitch + IEND;",
+                    "  JPEG marker walk + EOI (FF D9) restore + Pillow Image.verify() when installed.",
+                    f"{C}GZ/BZ2/XZ/GIF{RST} — Stream EOF trim via unused_data; GIF trailer (0x3B) restore.",
+                    f"{C}SQLite / ELF{RST}  — Page-size slack trim + PRAGMA quick_check(1); ELF32/64 trim.",
+                    f"{C}JSON / Text{RST}   — json.raw_decode() trailing trim; HTML/XML/PY/MD null strip.",
+                    f"{C}Original Names{RST}— 1) Recycle Bin $I* -> $R*  2) NTFS Win32 > Win32+DOS > POSIX",
+                    "  > DOS 8.3 (~1)  3) Embedded title (PDF/OOXML/HTML/EML/MD/EXIF) for Carved files.",
+                    f"{C}Extensionless{RST} — Hash/git blobs skipped by default unless real magic found.",
+                ],
+            ),
+            "5": (
+                "5. ALL 24 EMBEDDED ENGINES & CLI MODES CHEATSHEET",
+                [
+                    "audit          : ForensicForge --mode audit  (24/24 engines + PATH + WSL2 tools)",
+                    "drives         : ForensicForge --mode drives (list disks, volumes & sizes)",
+                    "fs / probe     : --device X: --mode fs [--keyword pdf] | --mode probe --end-gb 32",
+                    "undelete/ent   : --device X: --mode undelete | --mode entropy --end-gb 32",
+                    "carve --resume : --device X: --mode carve --start-gb 0 --end-gb 32 --resume",
+                    "turbo / mem    : --device X: --mode turbo | --mode mem --start-gb 1 --end-gb 5",
+                    "verify (RO)    : --mode verify --out ./CaseOut  (zero moves/renames/edits)",
+                    "repair         : --mode repair --out ./CaseOut [--dry-run] [--quarantine]",
+                    "full (--scope) : --device disk.img --mode full --scope image-only --out ./CaseOut",
+                    "image (.dd)    : --device /dev/sdb --mode image --end-gb 32 --out ./CaseOut",
+                    "organize       : --mode organize --out ./CaseOut  (metadata rename + dedup)",
+                    "sigma / stix   : --mode sigma --out ./CaseOut | --mode stix --out ./CaseOut",
+                    "seal / verify  : --mode seal --custody-key K | --mode verify-seal --custody-key K",
+                    "ed25519        : --mode keygen-ed25519 | seal-ed25519 | verify-ed25519",
+                    "vdisk / stitch : --mode vdisk --device vm.vhdx | --mode stitch --device dmg.bin",
+                    "parallel-carve : --mode parallel-carve --device disk.img --workers 6",
+                    "pcap / usn     : --mode pcap --device c.pcap | --mode usn --device UsnJrnl.bin",
+                    "triage/yara/wal: --mode triage | --mode yara-gen | --mode wal | --mode browser-audit",
+                    "v5 DFIR        : --mode recycle | linux-audit | doc-triage | email | ransom",
+                    "cloud/dash/john: --mode cloud-audit | --mode dashboard | --mode john --wordlist w.txt",
+                    "GUI / Web UI   : --gui | --mode web --port 8787 --web-root ./CaseOut (token-auth)",
+                ],
+            ),
+            "6": (
+                "6. EVIDENCE INTEGRITY, SCOPE ISOLATION & IMAGING",
+                [
+                    f"{G}--mode verify{RST}      — Strictly read-only. Paths & SHA-256 hashes unchanged.",
+                    f"{G}--mode repair{RST}      — Parallel ThreadPoolExecutor; preserves originals by default.",
+                    f"{G}--dry-run{RST}          — Previews every repair/salvage action with zero disk writes.",
+                    f"{G}--scope{RST}            — auto | image-only | volume-only | physical-disk |",
+                    "  live-triage | case-review. Host live/VSS collection NEVER runs on images!",
+                    f"{G}Checkpoint/Resume{RST}  — Job-scoped seen_hashes, source_identity mismatch guard,",
+                    "  incomplete_blocks byte-offset tracking (never skips interrupted blocks).",
+                    f"{G}.dd Forensic Image{RST} — Progressive retry (4MB -> 64KB -> 4KB -> sector_size),",
+                    "  *.badsectors.json, *.report.json, independent read-back SHA-256 verification,",
+                    "  and explicit COMPLETED / COMPLETED_WITH_ERRORS / CANCELLED_PARTIAL status.",
+                ],
+            ),
+            "7": (
+                "7. HARD RESET SAFETY, TROUBLESHOOTING & PRO TIPS",
+                [
+                    f"{R}Hard Reset [W]{RST}     — Separate red mode only. Blocks C:, defaults to 'no',",
+                    "  requires exact CONFIRM_SANITIZE token. Never run on evidence you want to keep!",
+                    f"{Y}Admin / Root{RST}       — Windows raw disks need Run as Administrator (\\\\.\\).",
+                    "  Linux/Kali raw block devices need sudo (/dev/sdX, /dev/nvmeXnY).",
+                    f"{Y}WSL2 -> WIN Bridge{RST} — Calling forensicforge inside WSL2 auto-bridges \\\\.\\X:",
+                    "  volumes to python.exe in a single pass with zero WSL permission issues.",
+                    f"{Y}Windows Defender{RST}   — Exploits carved from research SSDs may trigger Errno 22.",
+                    "  ForensicForge logs READ_ERROR safely and continues without crashing.",
+                    f"{Y}John on Windows{RST}    — Use WSL2 Kali (john=True via --mode john bridge).",
+                    f"{Y}Port 8080 Safety{RST}   — Default Web UI uses port 8787 (never conflicts with Burp).",
+                    f"{D}Docs & Releases: https://github.com/pratik-khairnar-sec/ForensicForge{RST}",
+                ],
+            ),
+        }
+        while True:
+            print()
+            _box(
+                f"{M}{B}FORENSICFORGE v5.1.4 :: IN-DEPTH HELP & MANUAL{RST}",
+                [
+                    f"{B}{W}[1]{RST} Quick Start & Recovery vs Hard Reset Workflows",
+                    f"{B}{W}[2]{RST} All Output Folders & Generated Reports Explained",
+                    f"{B}{W}[3]{RST} 8-Status Verification Codes & SSD TRIM Reality",
+                    f"{B}{W}[4]{RST} Inline Auto-Repair & Original-Name Restoration",
+                    f"{B}{W}[5]{RST} All 24 Embedded Engines & CLI Modes Cheatsheet",
+                    f"{B}{W}[6]{RST} Evidence Integrity, Scope Isolation & .DD Imaging",
+                    f"{B}{W}[7]{RST} Hard Reset Safety, Troubleshooting & Pro Tips",
+                    f"{B}{G}[A]{RST} Show ALL Sections at Once   {D}|  [0 / Enter] Back to Main Menu{RST}",
+                ],
+                bcol=M,
+            )
+            try:
+                hs = input(f"\n  {M}{B}Help Topic (1-7, A = All, Enter = Back):{RST} ").strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                return
+            if not hs or hs in ("0", "q", "b", "back"):
+                print()
+                return
+            if hs == "a":
+                for key in ("1", "2", "3", "4", "5", "6", "7"):
+                    ttl, body = sections[key]
+                    print()
+                    _box(f"{C}{B}{ttl}{RST}", body, bcol=C)
+                input(f"\n  {D}Press Enter to return to Help menu...{RST}")
+            elif hs in sections:
+                ttl, body = sections[hs]
+                print()
+                _box(f"{C}{B}{ttl}{RST}", body, bcol=C)
+                input(f"\n  {D}Press Enter to return to Help menu...{RST}")
+            else:
+                print(f"  {Y}Enter 1-7, A, or press Enter to go back.{RST}")
+
     def _select_target():
         drives = list_all_drives()
         rows = []
@@ -3035,9 +3197,18 @@ def run_kali_tui():
             bcol=R,
         )
         print()
+        _box(
+            f"{M}{B}HELP & IN-DEPTH GUIDE (SEPARATE MODE){RST}",
+            [
+                f"{B}{M}[ H]{RST} {C}[DOC]{RST} {W}Full manual — 24 engines, recovery, auto-repair, CLI & tips{RST}",
+                f"{D}Covers: Folders · 8-Status Codes · SSD TRIM · Original Names · Wipe Safety{RST}",
+            ],
+            bcol=M,
+        )
+        print()
         while True:
             try:
-                sel = input(f"  {C}{B}Select Target # (or M / R / W) [1]:{RST} ").strip()
+                sel = input(f"  {C}{B}Select Target # (or M / R / W / H) [1]:{RST} ").strip()
             except (EOFError, KeyboardInterrupt):
                 return None, None
             if not sel:
@@ -3046,6 +3217,9 @@ def run_kali_tui():
                 return _select_target()
             if sel.lower() == "w":
                 _run_hard_reset_wizard(drives)
+                return _select_target()
+            if sel.lower() == "h":
+                _show_help_guide()
                 return _select_target()
             if sel.lower() == "m":
                 img = input(f"  {C}Enter full path to .img/.dd/.raw or device:{RST} ").strip()
@@ -3056,7 +3230,7 @@ def run_kali_tui():
             elif sel.isdigit() and 1 <= int(sel) <= len(drives):
                 d = drives[int(sel) - 1]
                 return d["device"], d["size_gb"]
-            print(f"  {R}Invalid selection. Enter 1..{len(drives)}, M, R, or W.{RST}")
+            print(f"  {R}Invalid selection. Enter 1..{len(drives)}, M, R, W, or H.{RST}")
 
     dev, end_gb = _select_target()
     if not dev:

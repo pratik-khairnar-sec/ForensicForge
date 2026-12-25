@@ -1209,3 +1209,19 @@ class V511EvidenceIntegrityTests(unittest.TestCase):
         self.assertNotIn("do_wipe", step3_part)
         self.assertNotIn("sanitize_device_nist800_88", step3_part)
         self.assertNotIn("NIST Wipe", step3_part)
+
+    def test_help_box_and_in_depth_guide_present(self):
+        import inspect
+        src = inspect.getsource(ff.run_kali_tui)
+        self.assertIn("HELP & IN-DEPTH GUIDE (SEPARATE MODE)", src)
+        self.assertIn("def _show_help_guide", src)
+        for topic in (
+            "1. QUICK START & WORKFLOWS",
+            "2. OUTPUT FOLDERS & REPORTS EXPLAINED",
+            "3. 8-STATUS VERIFICATION TAXONOMY",
+            "4. INLINE AUTO-REPAIR & ORIGINAL-NAME RESTORATION",
+            "5. ALL 24 EMBEDDED ENGINES & CLI MODES CHEATSHEET",
+            "6. EVIDENCE INTEGRITY, SCOPE ISOLATION & IMAGING",
+            "7. HARD RESET SAFETY, TROUBLESHOOTING & PRO TIPS",
+        ):
+            self.assertIn(topic, src)
