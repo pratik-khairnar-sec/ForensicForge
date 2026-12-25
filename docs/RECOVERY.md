@@ -57,13 +57,13 @@ python ForensicForge.py --mode carve --device volume.img --start-gb 0 --end-gb 4
 
 - Use `--resume` on the first run to create `ForensicForge Checkpoint.sqlite3`. To continue, use the same file, output path, range and direction.
 - A checkpoint records progress and a source identity check based on the file size and a prefix of the data. Record a separate digest of the entire source.
-- A read failure leaves a range to retry. Let the scan finish if possible. With a checkpoint, a subsequent clean run can recover the missing file and clear the range.
+- If you stop after a read failure, the current source keeps the earliest failed position in that block. A clean retry clears the failed ranges. Compare the recovered file hashes with a fresh scan.
 - The carver may repair bytes before saving or omit candidates that fail validation. Preserve the original image for independent extraction.
 
 For a separate PNG, JPEG and PDF pass, `parallel-carve` works on a regular file and writes into `Parallel Carved Files`. It uses a different scanner from `carve`.
 
 > [!WARNING]
-> **Read error followed by cancellation.** If you stop the scan after a read error, preserve the log and checkpoint before continuing. A subsequent run can clear the error without reading the skipped bytes. Scan the affected range in a fresh folder and compare the file hashes. See the [reproduction and expected result](VALIDATION.md#read-error-followed-by-cancellation).
+> **Older checkpoints.** Preserve the original log and checkpoint. The current source retries pending read errors even when a stopped v5.1.6 checkpoint points past them. If that version already marked the block complete and cleared its errors, rescan the affected range in a fresh folder. See the [comparison](VALIDATION.md#read-error-followed-by-cancellation).
 
 ## Interpret the results
 
@@ -120,7 +120,7 @@ Use a controlled review environment for untrusted files. A structural check does
 
 Compare the input digest against the exact byte range read for that candidate. A damaged PDF with no end marker can include trailing padding in its input digest. Compare the saved digest against the output file. Keep any missing offset as unknown.
 
-Content deduplication can collapse multiple occurrences into a single saved file. In a [two-copy example](VALIDATION.md#duplicate-file-locations) the saved record identifies the first offset only. If occurrence counts matter, retain the source image and a separate list of confirmed positions.
+The standard raw carver saves a file once. The primary JSONL and CSV keep its first recorded position. For [repeated content](VALIDATION.md#duplicate-file-locations), join the extra rows in `ForensicForge Additional Locations.jsonl` by `sha256`. Each row includes the image, byte offset and digest before repair. The recovery report lists raw carving occurrences separately from unique hashes. Other recovery methods may lack offset data.
 
 ## Check an acquisition
 

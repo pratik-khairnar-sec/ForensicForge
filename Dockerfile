@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 
 LABEL org.opencontainers.image.source="https://github.com/pratik-khairnar-sec/ForensicForge"
-LABEL org.opencontainers.image.version="5.1.5"
+LABEL org.opencontainers.image.version="5.1.6"
 LABEL org.opencontainers.image.description="Single-File Digital Forensics, Inline Auto-Repair, NIST SP 800-88 Rev. 1 Secure Erase & Raw Data Recovery Suite (24 Engines | 136 Signatures)"
 LABEL org.opencontainers.image.licenses="MIT"
 

@@ -23,7 +23,7 @@ Once checked, use `.\ForensicForge.exe --mode audit --no-banner`. When following
 
 Run `python3 ForensicForge.py --mode audit --no-banner` from the checkout. The [Linux installer](../install.sh) is intended for Debian-based systems. The desktop interface also requires Tk. Some commands depend on platform tools.
 
-On WSL2, selected Windows drive targets can be forwarded to Windows Python. The bridge does not forward `--resume` or `--scope`. Use the direct CLI with a regular image file when those settings matter. A regular image file works without the drive bridge.
+On WSL2, selected Windows drive targets can be forwarded to Windows Python. The current bridge forwards `--resume` for `carve` and an explicit `--scope` for `full`. The original v5.1.6 release omitted both options when forwarding. Regular image files use the direct CLI.
 
 ### Docker
 
@@ -40,7 +40,7 @@ docker build -t forensicforge:5.1.6 .
 docker run --rm forensicforge:5.1.6 --mode audit --no-banner
 ```
 
-The [Dockerfile](../Dockerfile) in v5.1.6 still declares the local image version label as `5.1.5`. Record the source commit or published digest in your notes. The audit checks loaded modules in the container. It needs no case folders or device mounts.
+The [Dockerfile](../Dockerfile) in the current source sets the local image version label to `5.1.6` to match `APP_VERSION`. Record the source commit or published digest in your notes. The audit checks loaded modules in the container. It needs no case folders or device mounts.
 
 ## Interfaces
 
@@ -77,11 +77,11 @@ The CLI uses `--device` for a source path. Provide it explicitly whenever a comm
 | Option | Applies to | Behavior |
 | --- | --- | --- |
 | `--start-gb`, `--end-gb` | Standard carving | Integer boundaries in units of 1,024³ bytes. Defaults are 0 and 120. Candidate reads can extend beyond a search boundary. |
-| `--resume` | Direct CLI `carve` | Loads or creates a checkpoint for this job. Include it on the first run. |
+| `--resume` | CLI `carve` | Loads or creates a checkpoint for this job. Include it on the first run. |
 | `--reverse` | Standard carving | Reverses the order of scan blocks. |
 | `--keyword` | `fs` | Filters NTFS inspection. The direct undelete command uses a blank keyword. |
 | `--workers` | `parallel-carve`, `verify`, `repair` | Controls worker count. The CLI default is four. |
-| `--scope` | Direct CLI `full` | Accepts `auto`, `image-only`, `volume-only`, `physical-disk`, `live-triage` or `case-review`. Live OS, VSS and host persistence collection require `live-triage`. |
+| `--scope` | CLI `full` | Accepts `auto`, `image-only`, `volume-only`, `physical-disk`, `live-triage` or `case-review`. Live OS, VSS and host persistence collection require `live-triage`. |
 | `--dry-run` | Direct CLI `verify` or `repair` | Prints the analysis without saving reports or changing artifacts. |
 | `--quarantine` | Direct CLI `repair` | Allows moving originals and renaming files. Leave it unset when preserving the folder. |
 | `--archive-name` | `archive` | Sets the output ZIP path. A repeat export uses a numbered name when the destination exists. |

@@ -2,7 +2,7 @@
 
 [ForensicForge](../README.md) · [Recovery guide](RECOVERY.md) · [Command reference](REFERENCE.md)
 
-The results here refer to [v5.1.6 at `11f854e`](https://github.com/pratik-khairnar-sec/ForensicForge/commit/11f854eda036f666f3cbd2fb808de94b5d580c82). The [current CI workflow](../.github/workflows/ci.yml) and [regression suite](../test_recovery.py) are available for inspection.
+The release results below refer to [v5.1.6 at `11f854e`](https://github.com/pratik-khairnar-sec/ForensicForge/commit/11f854eda036f666f3cbd2fb808de94b5d580c82). The [current CI workflow](../.github/workflows/ci.yml) and [regression suite](../test_recovery.py) are available for inspection.
 
 ## Reproduce the quick start
 
@@ -89,11 +89,11 @@ The [v5.1.5 observations](https://github.com/pratik-khairnar-sec/ForensicForge/b
 | Export the same ZIP twice | Both `ff-demo.zip` and `ff-demo_1.zip` contained five members, passed CRC checks and matched their own SHA-256 manifests. |
 | Web repair control | The regression test inspects the handler source for separate verify and repair branches. A browser click followed by a file comparison would provide stronger coverage. |
 
-## Open recovery cases
+## Recovery regression checks
 
 ### Read error followed by cancellation
 
-**Impact.** A resumed scan can clear the outstanding error and report `completed` while missing a recoverable file. Keep the first log and checkpoint. Recheck the affected range in a fresh output folder before relying on the inventory.
+In the v5.1.6 release a stopped scan could resume past an unreadable range and report completion with files missing. The current source retries the earliest pending position. A checkpoint that has already lost the error record still requires a fresh scan.
 
 1. Create a disposable image with 512 zero bytes, the test suite's synthetic PNG and 4,096 trailing zero bytes. Run a clean forward carve with checkpoints and keep the PNG digest as a reference.
 2. Use a second output folder. Simulate one read error on the first large scan read. Set the stop event on that same error, before the next iteration. Leave the source unchanged.
@@ -104,21 +104,31 @@ The [v5.1.5 observations](https://github.com/pratik-khairnar-sec/ForensicForge/b
 | --- | --- | ---: | ---: |
 | Clean scan | `completed` | 0 | 1 |
 | Read error, finish, resume | `completed` | 0 | 1 |
-| Read error, cancel, resume | `completed` | 0 | 0 |
+| Read error, cancel, resume in v5.1.6 | `completed` | 0 | 0 |
+| Read error, cancel, resume with current source | `completed` | 0 | 1 |
 
 **Acceptance test.** The stopped block must retain the earliest unresolved read position. After a successful retry the PNG digest must match the clean scan. An unreadable range must stay visible until a successful read covers it.
 
 ### Duplicate file locations
 
-Two identical PNGs started at offsets 512 and 4,608 in a synthetic image. The standard carver saved one file and one JSONL entry at offset 512. That behavior supports a unique-content inventory. It loses the second location for anyone counting occurrences.
+Two identical PNGs started at offsets 512 and 4,608 in a synthetic image. The v5.1.6 release retained only the first location. With the current source, the primary JSONL and CSV retain 512. The additional locations JSONL records 4,608 with the same SHA-256 digest. Replaying the block still produces one file and two locations.
 
 **Acceptance test.** Store the bytes once and retain both source offsets as occurrences associated with the same digest. Report unique files and source occurrences separately.
+
+### Reproduce the source checks
+
+```sh
+python -m unittest -v test_recovery.ImageResumeTests test_recovery.DistributionTests
+python -m unittest -v test_recovery.WebSecurityTests.test_web_repair_preserves_original_and_writes_history
+```
+
+The repair test submits a request to the local web handler, compares the original and repaired files and verifies both hashes in the history. The drive test captures the forwarded command with a mock. The version test compares the Dockerfile label with the source.
 
 ### Remaining checks
 
 - **Web repair.** Compare the original file and the saved copy after a real button click. Verify the history and the paths reported by the UI.
-- **WSL drive forwarding.** Compare a direct invocation with a forwarded drive job. The current bridge omits `--resume` and `--scope`. Keep jobs that need these options on the direct CLI.
-- **Releases.** Align the local Dockerfile version label with the source release. Check both the local build metadata and the published package.
+- **WSL drive forwarding.** Confirm `--resume` and `--scope` on a real WSL2 host using disposable media.
+- **Releases.** Check the image label after a local build and verify the next published digest.
 
 ## Maintainer measurements
 
