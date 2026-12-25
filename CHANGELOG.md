@@ -1,5 +1,11 @@
 # Changelog
 
+## [5.0.1] - 2026-12-25
+### Changed (Safer Recovery Defaults — Zero Features Removed)
+- **Removed Destructive Wipe Step from Startup Wizard:** Normal `forensicforge` TUI now shows `[1/9]`–`[9/9]` read-only/recovery modules only (no wipe/sanitize prompt at startup). Sanitization remains available via explicit `--mode sanitize` or GUI Tab 3.
+- **Safe `no` Default on Wipe Method Prompt:** Any interactive wipe-method prompt now offers `(no/clear/purge) [no]` and cancels immediately on Enter or `no`.
+- **Blank Default FS/`$MFT` Keyword Filter:** Removed hardcoded `"Cybersecurity"` default from TUI, CLI (`--keyword`), GUI, Web UI, `run_full_scan`, and `run_scan_all_external` (blank = scan all files).
+
 ## [5.0.0] - 2026-12-25
 ### Added (100% Additive — Zero v1–v4 Features Removed)
 - **Windows Recycle Bin (`$I`) & Linux/macOS DFIR Triage (`forensic_v5_win_linux_artifacts`):**

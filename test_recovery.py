@@ -433,6 +433,7 @@ class V4EngineTests(unittest.TestCase):
         for a in attrs:
             self.assertIsNotNone(getattr(ff, a), f"Engine {a} failed to load")
 
+    @unittest.skipUnless(ff.f4c.HAS_CRYPTOGRAPHY, "optional cryptography package not installed")
     def test_ed25519_keygen_seal_verify_and_tamper(self):
         self.assertTrue(ff.f4c.HAS_CRYPTOGRAPHY)
         with tempfile.TemporaryDirectory() as td:
@@ -671,3 +672,12 @@ class V5EngineTests(unittest.TestCase):
     def test_web_ui_exposes_v5_controls(self):
         for btn in ("sigma", "stix", "seal", "vdisk", "pcap", "usn", "triage", "yara-gen", "wal", "browser-audit", "recycle", "linux-audit", "doc-triage", "email", "ransom", "cloud-audit", "dashboard"):
             self.assertIn(f"start('{btn}')", ff.WEB_HTML)
+
+    def test_safe_startup_defaults_no_wipe_no_cyber_keyword(self):
+        import inspect
+        sig = inspect.signature(ff.run_full_scan)
+        self.assertEqual(sig.parameters["keyword"].default, "")
+        tui_src = inspect.getsource(ff.run_kali_tui)
+        self.assertNotIn("[10/10]", tui_src)
+        self.assertIn("(no/clear/purge) [no]", tui_src)
+        self.assertNotIn('or "Cybersecurity"', tui_src)

@@ -1407,7 +1407,7 @@ def run_memory_triage(device, out_dir, start_gb, end_gb, log_fn=print, stop_ev=N
     log_fn(f"Saved Memory IOC Report -> {rep_path}")
 
 
-def run_full_scan(device, out_dir, start_gb, end_gb, reverse=False, keyword="Cybersecurity", log_fn=print, prog_fn=None, stop_ev=None, opts=None):
+def run_full_scan(device, out_dir, start_gb, end_gb, reverse=False, keyword="", log_fn=print, prog_fn=None, stop_ev=None, opts=None):
     opts = opts or {"fs": True, "undelete": True, "entropy": True, "carve": True, "ioc": True, "browser": True, "verify": True}
     is_mobile_logical = False
     if (device.startswith("MTP:") or device.startswith("ADB:")) and fmc:
@@ -1522,7 +1522,7 @@ def run_scan_all_external(out_dir, reverse=False, log_fn=print, prog_fn=None, st
         tag = d["device"].replace("\\", "").replace(".", "").replace(":", "")
         sub_out = os.path.join(out_dir, f"Drive_{tag}")
         log_fn(f"--- Scanning {d['label']} -> {sub_out} ---")
-        run_full_scan(d["device"], sub_out, 0, d["size_gb"], reverse, "Cybersecurity", log_fn, prog_fn, stop_ev, opts)
+        run_full_scan(d["device"], sub_out, 0, d["size_gb"], reverse, "", log_fn, prog_fn, stop_ev, opts)
     log_fn("=== SCAN-ALL QUEUE COMPLETE ===")
 
 
@@ -2038,11 +2038,11 @@ def build_web_server(port=8787, allowed_root=None, auth_token=None):
                         m, dev = body["mode"], body["device"]
                         sgb, egb, rev = int(body.get("start_gb", 0)), int(body.get("end_gb", 120)), bool(body.get("reverse", False))
                         if m == "full":
-                            run_full_scan(dev, out_d, sgb, egb, rev, "Cybersecurity", log_fn, prog_fn, state["stop"], body.get("opts"))
+                            run_full_scan(dev, out_d, sgb, egb, rev, str(body.get("keyword", "")), log_fn, prog_fn, state["stop"], body.get("opts"))
                         elif m == "probe":
                             run_probe(dev, egb, log_fn, state["stop"])
                         elif m == "fs":
-                            run_fs_inspect(dev, "Cybersecurity", log_fn)
+                            run_fs_inspect(dev, str(body.get("keyword", "")), log_fn)
                         elif m == "mem":
                             run_memory_triage(dev, out_d, sgb, egb, log_fn, state["stop"])
                         elif m == "verify":
@@ -2392,11 +2392,11 @@ class ForensicGUI:
                 prog_fn = lambda p, c: self.q.put(("prog", (p, c)))
                 if mode == "full":
                     opts = {k: v.get() for k, v in self.yn_vars.items()}
-                    run_full_scan(dev, out_dir, sgb, egb, rev, "Cybersecurity", log_fn, prog_fn, self.stop_ev, opts)
+                    run_full_scan(dev, out_dir, sgb, egb, rev, "", log_fn, prog_fn, self.stop_ev, opts)
                 elif mode == "probe":
                     run_probe(dev, egb, log_fn, self.stop_ev)
                 elif mode == "fs":
-                    run_fs_inspect(dev, "Cybersecurity", log_fn)
+                    run_fs_inspect(dev, "", log_fn)
                 elif mode == "carve":
                     run_carve(dev, out_dir, sgb, egb, rev, log_fn, prog_fn, self.stop_ev)
                 elif mode == "turbo" and fts:
@@ -2644,16 +2644,16 @@ def run_kali_tui():
         print()
 
         try:
-            do_fs = _yn(f"{C}[ 1/10]{RST} Inspect Filesystem / NTFS $MFT / $I30 Slack?", True)
-            do_probe = _yn(f"{C}[ 2/10]{RST} Probe Fake Capacity & Drive Noise?", False)
-            do_undel = _yn(f"{R}[ 3/10]{RST} Undelete Intact Records (NTFS / exFAT / FAT32)?", True)
-            do_ent = _yn(f"{R}[ 4/10]{RST} Shannon Entropy & Encrypted Container Scan?", True)
-            do_carve = _yn(f"{R}[ 5/10]{RST} Fast 15-Format Raw Carver (TRIM Skip + SHA-256)?", True)
-            do_turbo = _yn(f"{R}[ 6/10]{RST} Turbo 136-Signature + 74 Red-Team Lead Engine?", False)
-            do_mem = _yn(f"{C}[ 7/10]{RST} Memory & IOC / YARA Triage?", False)
-            do_verify = _yn(f"{G}[ 8/10]{RST} Verify Recovered Files & Build HTML Report?", True)
-            do_dd = _yn(f"{Y}[ 9/10]{RST} Acquire Forensic .DD Image + SHA-256?", False)
-            do_wipe = _yn(f"{R}[10/10]{RST} NIST SP 800-88 Secure Wipe / Sanitize?", False)
+            do_fs = _yn(f"{C}[ 1/9]{RST} Inspect Filesystem / NTFS $MFT / $I30 Slack?", True)
+            do_probe = _yn(f"{C}[ 2/9]{RST} Probe Fake Capacity & Drive Noise?", False)
+            do_undel = _yn(f"{R}[ 3/9]{RST} Undelete Intact Records (NTFS / exFAT / FAT32)?", True)
+            do_ent = _yn(f"{R}[ 4/9]{RST} Shannon Entropy & Encrypted Container Scan?", True)
+            do_carve = _yn(f"{R}[ 5/9]{RST} Fast 15-Format Raw Carver (TRIM Skip + SHA-256)?", True)
+            do_turbo = _yn(f"{R}[ 6/9]{RST} Turbo 136-Signature + 74 Red-Team Lead Engine?", False)
+            do_mem = _yn(f"{C}[ 7/9]{RST} Memory & IOC / YARA Triage?", False)
+            do_verify = _yn(f"{G}[ 8/9]{RST} Verify Recovered Files & Build HTML Report?", True)
+            do_dd = _yn(f"{Y}[ 9/9]{RST} Acquire Forensic .DD Image + SHA-256?", False)
+            do_wipe = False  # Safe startup default: destructive wipe only via explicit --mode sanitize
         except (EOFError, KeyboardInterrupt):
             print("\nExiting ForensicForge.")
             return
@@ -2661,16 +2661,20 @@ def run_kali_tui():
         if any([do_undel, do_ent, do_carve, do_turbo, do_mem]):
             _ask_range()
 
-        kw = "Cybersecurity"
+        kw = ""
         if do_fs:
-            kw = input(f"\n  {C}Keyword filter for FS/$MFT [Cybersecurity]:{RST} ").strip() or "Cybersecurity"
+            kw = input(f"\n  {C}Keyword filter for FS/$MFT (blank = none / all files) [none]:{RST} ").strip()
 
-        wmode, p_int, tok = "purge", 1, ""
+        wmode, p_int, tok = "no", 1, ""
         if do_wipe:
-            wmode = input(f"\n  {Y}Wipe method (clear/purge) [purge]:{RST} ").strip().lower() or "purge"
-            passes = input(f"  {Y}Passes [1]:{RST} ").strip()
-            p_int = int(passes) if passes.isdigit() else 1
-            tok = input(f"  {R}Type CONFIRM_SANITIZE to authorize wipe:{RST} ").strip()
+            wmode = input(f"\n  {Y}Wipe method (no/clear/purge) [no]:{RST} ").strip().lower() or "no"
+            if wmode in ("clear", "purge"):
+                passes = input(f"  {Y}Passes [1]:{RST} ").strip()
+                p_int = int(passes) if passes.isdigit() else 1
+                tok = input(f"  {R}Type CONFIRM_SANITIZE to authorize wipe:{RST} ").strip()
+            else:
+                do_wipe = False
+                wmode = "no"
 
         selected = [lbl for flag, lbl in [
             (do_fs, "FS/$MFT/$I30"), (do_probe, "Fake-Cap Probe"), (do_undel, "Undelete"),
@@ -2754,7 +2758,7 @@ def main():
     ap.add_argument("--start-gb", type=int, default=0)
     ap.add_argument("--end-gb", type=int, default=120)
     ap.add_argument("--reverse", action="store_true")
-    ap.add_argument("--keyword", default="Cybersecurity")
+    ap.add_argument("--keyword", default="")
     ap.add_argument("--log", default="")
     ap.add_argument("--confirm-wipe", default="")
     ap.add_argument("--wipe-passes", type=int, default=1)
