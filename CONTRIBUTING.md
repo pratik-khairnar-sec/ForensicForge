@@ -39,7 +39,7 @@ Record passed, skipped and failed tests separately. The [workflow](.github/workf
 
 ## Open a pull request
 
-- Explain which user-visible result changes and how you confirmed it. Check [open recovery cases](docs/VALIDATION.md#open-recovery-cases) for an example of a measurable acceptance test.
+- Explain which user-visible result changes and how you confirmed it. Check [recovery regression checks](docs/VALIDATION.md#recovery-regression-checks) for an example of a measurable acceptance test.
 - Include test output or the relevant CI run. State what you could not verify.
 - For documentation, run examples against synthetic inputs and check links and images in the rendered page.
 - Exclude private evidence, credentials, local machine paths, generated case reports and build products.

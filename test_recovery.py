@@ -162,6 +162,34 @@ class WebSecurityTests(unittest.TestCase):
         self.assertEqual(code_bad, 403)
         self.assertNotIn("EVIL_SECRET", body_bad)
 
+    def test_web_repair_preserves_original_and_writes_history(self):
+        import time
+        folder = self.root / "case"
+        folder.mkdir()
+        original = folder / "events.json"
+        original.write_bytes(b"[1,2,3]\x00\x00")
+        headers = {"X-ForensicForge-Token": self.token, "Content-Type": "application/json"}
+        body = json.dumps({"mode": "repair", "device": "", "out": str(folder)}).encode()
+        code, response, _ = self._req("/api/start", method="POST", headers=headers, body=body)
+        self.assertEqual(code, 200, response)
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            code, response, _ = self._req("/api/status", headers=headers)
+            self.assertEqual(code, 200)
+            if not json.loads(response)["running"]:
+                break
+            time.sleep(0.05)
+        else:
+            self.fail("Repair did not finish")
+        fixed = folder / "Repaired Openable" / "events.json"
+        self.assertEqual(original.read_bytes(), b"[1,2,3]\x00\x00")
+        self.assertEqual(fixed.read_bytes(), b"[1,2,3]")
+        history = json.loads((folder / "Repair History.json").read_text(encoding="utf-8"))
+        action = history["actions"][0]
+        self.assertTrue(action["original_preserved"])
+        self.assertEqual(action["original_sha256"], hashlib.sha256(original.read_bytes()).hexdigest())
+        self.assertEqual(action["repaired_sha256"], hashlib.sha256(fixed.read_bytes()).hexdigest())
+
     def test_post_rejects_oversized_payload(self):
         big = b"{" + b"a" * 70000 + b"}"
         code, _, _ = self._req(
@@ -1494,3 +1522,148 @@ class V516ReliabilityRegressionTests(unittest.TestCase):
         self.assertEqual(ff.APP_VERSION, "5.1.6")
         self.assertIn("v5.1.6", ff.WEB_HTML)
         self.assertNotIn("v5.1.1", ff.WEB_HTML)
+
+
+class ImageResumeTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.image = Path(temp.name) / "sample.img"
+        self.out = Path(temp.name) / "case"
+        self.png = _make_synthetic_png()
+        self.image.write_bytes(bytes(1536) + self.png + bytes(4096))
+        self.job = ff.fcp.make_job_key(str(self.image), 0, 1)
+
+    def carve(self, stop=None):
+        ff.run_carve(str(self.image), str(self.out), 0, 1, stop_ev=stop,
+                     log_fn=lambda *_: None, prog_fn=lambda *_: None,
+                     collect_ioc=False, resume=True)
+
+    def state(self):
+        db = sqlite3.connect(self.out / "ForensicForge Checkpoint.sqlite3")
+        try:
+            def values(query):
+                return sorted(row[0] for row in db.execute(query + " WHERE job_key=?", (self.job,)))
+            return (values("SELECT status FROM jobs")[0],
+                    values("SELECT byte_offset FROM incomplete_blocks"),
+                    values("SELECT byte_offset FROM failed_ranges"))
+        finally:
+            db.close()
+
+    def assert_recovered(self):
+        self.assertEqual(self.state(), ("completed", [], []))
+        self.assertEqual([p.read_bytes() for p in self.out.rglob("*.png")], [self.png])
+
+    def test_duplicate_png_keeps_both_locations_across_resume(self):
+        self.image.write_bytes(bytes(512) + self.png + bytes(4096 - len(self.png)) + self.png)
+        self.carve()
+        self.assert_recovered()
+        # Replaying a block must not count either offset a second time.
+        store = ff.fcp.CheckpointStore(str(self.out), self.job, str(self.image), 0, 1)
+        try:
+            store.conn.execute("DELETE FROM completed_blocks WHERE job_key=?", (self.job,))
+            store.mark_block_incomplete(0, 0)
+        finally:
+            store.close()
+        self.carve()
+        self.assert_recovered()
+        records = []
+        for name in ("ForensicForge Artifact Metadata.jsonl", "ForensicForge Additional Locations.jsonl"):
+            lines = (self.out / name).read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(lines), 1)
+            records.append(json.loads(lines[0]))
+        self.assertEqual([r["source_offset"] for r in records], [512, 4608])
+        self.assertEqual({r["sha256"] for r in records}, {hashlib.sha256(self.png).hexdigest()})
+        report = (self.out / "Forensic Recovery Report.txt").read_text(encoding="utf-8")
+        self.assertIn("Unique SHA-256 hashes: 1", report)
+        self.assertIn("Raw carving unique files: 1", report)
+        self.assertIn("Raw carving source occurrences: 2", report)
+        ff.fea.generate_evidence_manifest(str(self.out), log_fn=lambda *_: None)
+        csv = (self.out / "Forensic_Evidence_Manifest.csv").read_text(encoding="utf-8")
+        self.assertIn(",512,raw_carving,", csv)
+
+    def test_cancel_after_read_error_retries_earliest_failure(self):
+        stop = threading.Event()
+        read = ff.os.read
+        attempts = 0
+
+        def interrupted_read(fd, size):
+            nonlocal attempts
+            if size != ff.CHUNK:
+                return read(fd, size)
+            attempts += 1
+            if attempts == 1:
+                return read(fd, 1024)
+            if attempts == 3:
+                stop.set()
+            raise OSError("unreadable chunk")
+
+        with patch.object(ff.os, "read", side_effect=interrupted_read):
+            self.carve(stop)
+        self.assertEqual(self.state(), ("stopped", [1024], [1024, 1024 + 1024**2]))
+        self.carve()
+        self.assert_recovered()
+
+    def test_cancel_after_failed_small_read_fallback(self):
+        stop = threading.Event()
+        read = ff.os.read
+
+        def memory_pressure(fd, size):
+            if size == ff.CHUNK:
+                raise MemoryError()
+            if size == ff.CHUNK // 4:
+                stop.set()
+                raise OSError("fallback read failed")
+            return read(fd, size)
+
+        with patch.object(ff.os, "read", side_effect=memory_pressure):
+            self.carve(stop)
+        self.assertEqual(self.state(), ("stopped", [0], [0]))
+        self.carve()
+        self.assert_recovered()
+
+    def test_legacy_checkpoint_past_failed_bytes(self):
+        # A stopped 5.1.6 job could persist the position after its error skip.
+        store = ff.fcp.CheckpointStore(str(self.out), self.job, str(self.image), 0, 1)
+        try:
+            store.record_failed_range(0, 1024**2, "transient")
+            store.mark_block_incomplete(0, 1024**2)
+            store.mark_status("stopped")
+        finally:
+            store.close()
+        self.carve()
+        self.assert_recovered()
+
+    def test_premature_end_of_image_does_not_clear_errors(self):
+        read = ff.os.read
+
+        def early_eof(fd, size):
+            return b"" if size == ff.CHUNK else read(fd, size)
+
+        with patch.object(ff.os, "read", side_effect=early_eof):
+            self.carve()
+        self.assertEqual(self.state(), ("completed_with_errors", [0], [0]))
+        self.carve()
+        self.assert_recovered()
+
+
+class DistributionTests(unittest.TestCase):
+    def test_image_version_matches_source(self):
+        dockerfile = Path(__file__).with_name("Dockerfile").read_text(encoding="utf-8")
+        self.assertIn(f'LABEL org.opencontainers.image.version="{ff.APP_VERSION}"', dockerfile.splitlines())
+
+    def test_drive_bridge_preserves_explicit_carve_resume_and_full_scope(self):
+        with patch.object(ff, "IS_WIN", False), \
+             patch.object(ff.shutil, "which", return_value="powershell.exe"), \
+             patch.object(ff.subprocess, "check_output", return_value=r"C:\tmp\ff.py"), \
+             patch.object(ff.subprocess, "run") as run:
+            for mode, options in (("carve", ["--resume"]), ("full", ["--scope", "image-only"])):
+                with self.subTest(mode=mode), patch.object(ff.sys, "argv", [
+                    "ForensicForge.py", "--mode", mode, "--device", "J:",
+                    "--out", r"C:\out", "--no-banner", *options
+                ]):
+                    ff.main()
+                    command = run.call_args.args[0]
+                    self.assertIn(options[0], command)
+                    start = command.index(options[0])
+                    self.assertEqual(command[start:start + len(options)], options)

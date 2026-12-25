@@ -24,7 +24,7 @@
 Use filesystem records when names and timestamps matter. If those records are gone, try carving files from their contents. Run verification on the recovered folder to see which files passed a format check, which may be repairable, and which still need review.
 
 > [!IMPORTANT]
-> Keep the source image unchanged. Work on a verified copy and write each run to a fresh folder on separate storage. For a disk image, use [image-only scope](docs/RECOVERY.md#choose-the-input). After a read error followed by cancellation, check the affected range in a fresh folder. A resumed job can report completion with files missing.
+> Keep the source image unchanged. Work on a verified copy and write each run to a fresh folder on separate storage. For a disk image, use [image-only scope](docs/RECOVERY.md#choose-the-input). If a previous release reported completion after a read error and cancellation, [recheck that range](docs/RECOVERY.md#recover-by-content) in a fresh folder.
 
 ## Quick start
 
@@ -66,7 +66,7 @@ python ForensicForge.py --mode archive --out ff-demo --archive-name ff-demo.zip 
 
 ### What changed in 5.1.6
 
-Imaging now reports how much of the source was acquired. Repeating an acquisition or export selects a new filename. Carved files record the input and output hashes, and interrupted reads can be retried. The [validation results](docs/VALIDATION.md#integration-checks) show the fixes and a remaining cancellation case.
+Imaging now reports how much of the source was acquired. Repeating an acquisition or export selects a new filename. Carved files record the input and output hashes, and interrupted reads can be retried. The [validation results](docs/VALIDATION.md#integration-checks) document the original cancellation issue and the [source fix](docs/VALIDATION.md#read-error-followed-by-cancellation).
 
 ## Choose a workflow
 

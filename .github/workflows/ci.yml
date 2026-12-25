@@ -12,8 +12,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         profile: [minimal, full]
+        # Both macOS profiles share one runner to avoid a second allocation.
+        include:
+          - os: macos-latest
+            profile: minimal+full
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -21,14 +25,22 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install optional cryptography (full profile)
-        if: matrix.profile == 'full'
-        run: python -m pip install --upgrade cryptography
       - name: Compile check ForensicForge.py and test_recovery.py
+        id: compile
         run: python -m py_compile ForensicForge.py test_recovery.py
+      - name: Install optional cryptography (full profile)
+        if: matrix.profile != 'minimal'
+        run: python -m pip install --upgrade cryptography
       - name: Run recovery & security regression suite
         run: python -m unittest -v test_recovery
       - name: Audit embedded engines (24/24)
         run: python ForensicForge.py --mode audit --no-banner
       - name: Run synthetic .img E2E self-test
         run: python -c "import ForensicForge as ff; ff.fit.run_synthetic_self_test()"
+      - name: Test macOS without site packages (minimal profile)
+        if: ${{ !cancelled() && matrix.profile == 'minimal+full' && steps.compile.outcome == 'success' }}
+        shell: bash
+        run: |
+          python -S -m unittest -v test_recovery
+          python -S ForensicForge.py --mode audit --no-banner
+          python -S -c "import ForensicForge as ff; ff.fit.run_synthetic_self_test()"

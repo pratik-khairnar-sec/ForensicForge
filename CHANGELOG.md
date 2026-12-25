@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Keep the earliest unread position when a scan stops after a read error. Retry outstanding ranges from interrupted v5.1.6 checkpoints and report premature end of input on regular images.
+- Record additional raw carving locations by digest while keeping one saved file and the primary CSV position.
+- Forward the requested carve resume and full scan scope options through the WSL bridge. Match the local container version to the source.
+- Test recovery after interruption, repeated file locations, web repair with a preserved original, bridge arguments and the Dockerfile label.
+
 ## [5.1.6] - 2026-12-25
 ### Fixed (Evidence Integrity, Reliability & CI Hardening — All P0/P1 Findings from `docs/VALIDATION.md`)
 - **Collision-Safe Disk Imaging & Whole-Source Coverage (`forensic_enterprise_bridges`):** `acquire_forensic_dd_image()` now reserves unique `.dd` filenames (`_1`, `_2`, ...) via `O_EXCL`, writes to `.part` until finalize so cancelling a second acquisition can never truncate an earlier image, and reports `source_size_bytes`, `range_status` (`RANGE_COMPLETED` vs `COMPLETED`), `whole_source_covered`, `range_coverage_pct`, and honest `source_completeness` (`COMPLETE` vs `PARTIAL`).
